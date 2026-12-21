@@ -18,7 +18,7 @@ class DatabaseSeeder extends Seeder
         // User::factory(10)->create();
 
         User::firstOrCreate(
-            ['email' => 'admin@wrightfindertrans.com'],
+            ['email' => 'contact@wrightfindertrans.com'],
             [
                 'name' => 'Wright Finder Trans',
                 'password' => bcrypt('Wright@1234'),
