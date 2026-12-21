@@ -72,7 +72,7 @@ export default function Login({
                     <div className="mb-5 flex h-16 w-auto items-center justify-center rounded-2xl bg-white/95 px-5 py-2.5 shadow-lg">
                         <img
                             src="/storage/images/logo.webp"
-                            alt="Wright Finder Motors"
+                            alt="Wright Finder Trans"
                             className="h-16 w-auto object-contain"
                         />
                     </div>
@@ -106,7 +106,7 @@ export default function Login({
                             value={data.email}
                             autoComplete="username"
                             autoFocus
-                            placeholder="name@wrightfindermotors.com"
+                            placeholder="name@wrightfindertrans.com"
                             onChange={(e) => setData("email", e.target.value)}
                             className="block w-full rounded-xl border border-slate-700 bg-slate-800/90 px-4 py-3 text-sm text-white placeholder-slate-500 transition focus:border-vivid-red focus:outline-none focus:ring-2 focus:ring-vivid-red/40"
                         />

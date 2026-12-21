@@ -1,179 +1,308 @@
-import ApplicationLogo from '@/Components/ApplicationLogo';
-import Dropdown from '@/Components/Dropdown';
-import NavLink from '@/Components/NavLink';
-import ResponsiveNavLink from '@/Components/ResponsiveNavLink';
-import { Link, usePage } from '@inertiajs/react';
-import { PropsWithChildren, ReactNode, useState } from 'react';
+import { Link, usePage } from "@inertiajs/react";
+import { PropsWithChildren, ReactNode, useState } from "react";
 
-export default function Authenticated({
+export default function AuthenticatedLayout({
     header,
     children,
 }: PropsWithChildren<{ header?: ReactNode }>) {
     const user = usePage().props.auth.user;
+    const { url } = usePage();
 
-    const [showingNavigationDropdown, setShowingNavigationDropdown] =
-        useState(false);
+    const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
+    // Active route checks
+    const isDashboard = url === "/dashboard" || route().current("dashboard");
+    const isProfile =
+        url.startsWith("/profile") || route().current("profile.edit");
 
     return (
-        <div className="min-h-screen bg-gray-100">
-            <nav className="border-b border-gray-100 bg-white">
-                <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-                    <div className="flex h-16 justify-between">
-                        <div className="flex">
-                            <div className="flex shrink-0 items-center">
-                                <Link href="/">
-                                    <ApplicationLogo className="block h-9 w-auto fill-current text-gray-800" />
-                                </Link>
-                            </div>
-
-                            <div className="hidden space-x-8 sm:-my-px sm:ms-10 sm:flex">
-                                <NavLink
-                                    href={route('dashboard')}
-                                    active={route().current('dashboard')}
-                                >
-                                    Dashboard
-                                </NavLink>
-                            </div>
-                        </div>
-
-                        <div className="hidden sm:ms-6 sm:flex sm:items-center">
-                            <div className="relative ms-3">
-                                <Dropdown>
-                                    <Dropdown.Trigger>
-                                        <span className="inline-flex rounded-md">
-                                            <button
-                                                type="button"
-                                                className="inline-flex items-center rounded-md border border-transparent bg-white px-3 py-2 text-sm font-medium leading-4 text-gray-500 transition duration-150 ease-in-out hover:text-gray-700 focus:outline-none"
-                                            >
-                                                {user.name}
-
-                                                <svg
-                                                    className="-me-0.5 ms-2 h-4 w-4"
-                                                    xmlns="http://www.w3.org/2000/svg"
-                                                    viewBox="0 0 20 20"
-                                                    fill="currentColor"
-                                                >
-                                                    <path
-                                                        fillRule="evenodd"
-                                                        d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"
-                                                        clipRule="evenodd"
-                                                    />
-                                                </svg>
-                                            </button>
-                                        </span>
-                                    </Dropdown.Trigger>
-
-                                    <Dropdown.Content>
-                                        <Dropdown.Link
-                                            href={route('profile.edit')}
-                                        >
-                                            Profile
-                                        </Dropdown.Link>
-                                        <Dropdown.Link
-                                            href={route('logout')}
-                                            method="post"
-                                            as="button"
-                                        >
-                                            Log Out
-                                        </Dropdown.Link>
-                                    </Dropdown.Content>
-                                </Dropdown>
-                            </div>
-                        </div>
-
-                        <div className="-me-2 flex items-center sm:hidden">
-                            <button
-                                onClick={() =>
-                                    setShowingNavigationDropdown(
-                                        (previousState) => !previousState,
-                                    )
-                                }
-                                className="inline-flex items-center justify-center rounded-md p-2 text-gray-400 transition duration-150 ease-in-out hover:bg-gray-100 hover:text-gray-500 focus:bg-gray-100 focus:text-gray-500 focus:outline-none"
-                            >
-                                <svg
-                                    className="h-6 w-6"
-                                    stroke="currentColor"
-                                    fill="none"
-                                    viewBox="0 0 24 24"
-                                >
-                                    <path
-                                        className={
-                                            !showingNavigationDropdown
-                                                ? 'inline-flex'
-                                                : 'hidden'
-                                        }
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        strokeWidth="2"
-                                        d="M4 6h16M4 12h16M4 18h16"
-                                    />
-                                    <path
-                                        className={
-                                            showingNavigationDropdown
-                                                ? 'inline-flex'
-                                                : 'hidden'
-                                        }
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        strokeWidth="2"
-                                        d="M6 18L18 6M6 6l12 12"
-                                    />
-                                </svg>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-                <div
-                    className={
-                        (showingNavigationDropdown ? 'block' : 'hidden') +
-                        ' sm:hidden'
-                    }
-                >
-                    <div className="space-y-1 pb-3 pt-2">
-                        <ResponsiveNavLink
-                            href={route('dashboard')}
-                            active={route().current('dashboard')}
+        <div className="h-screen w-screen bg-bggray font-poppins text-slate-100 flex flex-col overflow-hidden antialiased selection:bg-vivid-red selection:text-white print:h-auto print:w-auto print:overflow-visible print:bg-white">
+            {/* Top Red Header (Fixed at top, never scrolls) */}
+            <header className="shrink-0 z-40 bg-vivid-red text-white shadow-lg border-b border-red-600/40 print:hidden">
+                <div className="flex items-center justify-between px-4 sm:px-6 py-3 md:py-3.5">
+                    {/* Left: Logo & Mobile Hamburger */}
+                    <div className="flex items-center space-x-3 sm:space-x-4">
+                        <button
+                            type="button"
+                            onClick={() =>
+                                setMobileSidebarOpen(!mobileSidebarOpen)
+                            }
+                            className="lg:hidden p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition focus:outline-none"
+                            aria-label="Toggle Navigation"
                         >
-                            Dashboard
-                        </ResponsiveNavLink>
+                            <svg
+                                className="w-5 h-5"
+                                fill="none"
+                                viewBox="0 0 24 24"
+                                stroke="currentColor"
+                            >
+                                <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    strokeWidth={2}
+                                    d="M4 6h16M4 12h16M4 18h16"
+                                />
+                            </svg>
+                        </button>
+
+                        <Link
+                            href="/"
+                            className="flex items-center space-x-3 group"
+                        >
+                            <div className="p-1.5 bg-white rounded-xl shadow-md transition-transform duration-300 group-hover:scale-105">
+                                <img
+                                    src="/storage/images/logo.webp"
+                                    alt="Wright Finder Trans"
+                                    className="h-8 sm:h-10 w-auto object-contain"
+                                    onError={(e) => {
+                                        (
+                                            e.target as HTMLElement
+                                        ).style.display = "none";
+                                    }}
+                                />
+                            </div>
+                            <div className="hidden sm:block leading-tight">
+                                <span className="block text-xs font-black tracking-widest uppercase text-white/95">
+                                    Wright Finder
+                                </span>
+                                <span className="block text-[10px] tracking-widest uppercase text-white/80 font-semibold">
+                                    Trans Admin
+                                </span>
+                            </div>
+                        </Link>
                     </div>
 
-                    <div className="border-t border-gray-200 pb-1 pt-4">
-                        <div className="px-4">
-                            <div className="text-base font-medium text-gray-800">
-                                {user.name}
+                    {/* Middle: Headline Banner */}
+                    <div className="flex-1 max-w-2xl mx-4 sm:mx-8 hidden lg:block">
+                        <div className="bg-black/15 backdrop-blur-sm border border-white/15 rounded-2xl px-5 py-2">
+                            <div className="flex items-center space-x-2">
+                                <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                                <h1 className="text-sm sm:text-base font-bold tracking-tight text-white flex items-center gap-1.5">
+                                    <span>Welcome back,</span>
+                                    <span className="font-extrabold underline decoration-white/30 decoration-2 underline-offset-4">
+                                        WFT
+                                    </span>
+                                    <span className="text-white/80 font-normal">
+                                        |
+                                    </span>
+                                    <span className="text-amber-200 font-semibold">
+                                        {user.name}
+                                    </span>
+                                </h1>
                             </div>
-                            <div className="text-sm font-medium text-gray-500">
+                            <p className="text-[11px] text-white/85 font-medium mt-0.5 tracking-wide">
+                                Transportation company management portal
+                            </p>
+                        </div>
+                    </div>
+
+                    {/* Right: Logged User info & Logout Button */}
+                    <div className="flex items-center space-x-3">
+                        <div className="text-right hidden sm:block">
+                            <div className="text-xs font-bold text-white flex items-center justify-end space-x-1.5">
+                                <span>{user.name}</span>
+                                <span className="text-[10px] font-semibold bg-white/20 text-white uppercase px-1.5 py-0.5 rounded tracking-wider">
+                                    Admin
+                                </span>
+                            </div>
+                            <div className="text-[11px] text-white/80 font-medium">
                                 {user.email}
                             </div>
                         </div>
 
-                        <div className="mt-3 space-y-1">
-                            <ResponsiveNavLink href={route('profile.edit')}>
-                                Profile
-                            </ResponsiveNavLink>
-                            <ResponsiveNavLink
-                                method="post"
-                                href={route('logout')}
-                                as="button"
-                            >
-                                Log Out
-                            </ResponsiveNavLink>
+                        {/* User Avatar Circle */}
+                        <div className="w-9 h-9 rounded-full bg-white text-vivid-red font-bold text-sm flex items-center justify-center shadow-md border-2 border-white/30 uppercase">
+                            {user.name ? user.name.charAt(0) : "U"}
                         </div>
+
+                        {/* Quick Exit Button */}
+                        <Link
+                            href={route("logout")}
+                            method="post"
+                            as="button"
+                            className="hidden sm:inline-flex items-center space-x-1.5 bg-black/25 hover:bg-black/40 text-white text-xs font-semibold px-3 py-2 rounded-xl transition border border-white/20 shadow-sm"
+                            title="Log Out"
+                        >
+                            <svg
+                                className="w-4 h-4"
+                                fill="none"
+                                viewBox="0 0 24 24"
+                                stroke="currentColor"
+                            >
+                                <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    strokeWidth={2}
+                                    d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
+                                />
+                            </svg>
+                            <span>Exit</span>
+                        </Link>
                     </div>
                 </div>
-            </nav>
 
-            {header && (
-                <header className="bg-white shadow">
-                    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-                        {header}
+                {/* Mobile Welcome Headline Strip */}
+                <div className="lg:hidden px-4 py-1.5 bg-black/15 border-t border-white/10 text-center">
+                    <p className="text-xs font-bold text-white">
+                        Welcome back, WFM |{" "}
+                        <span className="text-amber-200">{user.name}</span>
+                    </p>
+                    <p className="text-[10px] text-white/80">
+                        Dealership management portal & showroom operations
+                    </p>
+                </div>
+            </header>
+
+            {/* Below Header: Sidebar (Fixed screen-fit) + Panel Area (Scrollable) */}
+            <div className="flex-1 flex overflow-hidden relative">
+                {/* Mobile Sidebar Backdrop */}
+                {mobileSidebarOpen && (
+                    <div
+                        onClick={() => setMobileSidebarOpen(false)}
+                        className="fixed inset-0 bg-black/60 backdrop-blur-sm z-30 lg:hidden"
+                    />
+                )}
+
+                {/* Left Main Navigation */}
+                <aside
+                    className={`fixed lg:static top-0 bottom-0 left-0 z-40 h-full w-64 shrink-0 bg-white border-r border-slate-800/80 flex flex-col justify-between transition-transform duration-300 ${
+                        mobileSidebarOpen
+                            ? "translate-x-0"
+                            : "-translate-x-full lg:translate-x-0"
+                    }`}
+                >
+                    <div className="flex flex-col h-full overflow-hidden">
+                        {/* Section Header */}
+                        <div className="px-5 py-4 border-b border-purple/30">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-black">
+                                Main Navigation
+                            </span>
+                        </div>
+
+                        {/* Navigation Items */}
+                        <div className="flex-1 p-3 space-y-1.5 overflow-y-auto">
+                            {/* 1. Dashboard */}
+                            <Link
+                                href={route("dashboard")}
+                                onClick={() => setMobileSidebarOpen(false)}
+                                className={`flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition ${
+                                    isDashboard
+                                        ? "bg-vivid-red text-white shadow-lg shadow-vivid-red/30"
+                                        : "text-black hover:text-black/60 hover:bg-slate-100"
+                                }`}
+                            >
+                                <svg
+                                    className="w-5 h-5 shrink-0"
+                                    fill="none"
+                                    viewBox="0 0 24 24"
+                                    stroke="currentColor"
+                                >
+                                    <path
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        strokeWidth={2}
+                                        d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"
+                                    />
+                                </svg>
+                                <span>Dashboard</span>
+                            </Link>
+
+                            {/* 2. Profile */}
+                            <div className="pt-2">
+                                <Link
+                                    href={route("profile.edit")}
+                                    onClick={() => setMobileSidebarOpen(false)}
+                                    className={`flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition ${
+                                        isProfile
+                                            ? "bg-vivid-red text-white shadow-lg shadow-vivid-red/30"
+                                            : "text-black hover:text-black/60 hover:bg-slate-100"
+                                    }`}
+                                >
+                                    <svg
+                                        className="w-5 h-5 shrink-0"
+                                        fill="none"
+                                        viewBox="0 0 24 24"
+                                        stroke="currentColor"
+                                    >
+                                        <path
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                            strokeWidth={2}
+                                            d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
+                                        />
+                                    </svg>
+                                    <span>Profile</span>
+                                </Link>
+                            </div>
+                        </div>
+
+                        {/* Sidebar Footer: Website link & Log out */}
+                        <div className="p-3 border-t border-purple/30 space-y-1">
+                            <Link
+                                href="/"
+                                className="flex items-center space-x-3 px-3 py-2 rounded-xl text-xs font-semibold text-black hover:text-black/60 transition"
+                                title="Public Website"
+                            >
+                                <svg
+                                    className="w-4 h-4 shrink-0 text-black"
+                                    fill="none"
+                                    viewBox="0 0 24 24"
+                                    stroke="currentColor"
+                                >
+                                    <path
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        strokeWidth={2}
+                                        d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"
+                                    />
+                                </svg>
+                                <span>Main Website</span>
+                            </Link>
+
+                            <Link
+                                href={route("logout")}
+                                method="post"
+                                as="button"
+                                className="w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-rose-600 hover:text-rose-800 hover:bg-rose-500/20 transition text-left"
+                            >
+                                <svg
+                                    className="w-5 h-5 shrink-0 text-rose-600"
+                                    fill="none"
+                                    viewBox="0 0 24 24"
+                                    stroke="currentColor"
+                                >
+                                    <path
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        strokeWidth={2}
+                                        d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
+                                    />
+                                </svg>
+                                <span>Log out</span>
+                            </Link>
+                        </div>
                     </div>
-                </header>
-            )}
+                </aside>
 
-            <main>{children}</main>
+                {/* Right Panel Area (Independent scroll container with screen-fit parent) */}
+                <div className="flex-1 flex flex-col min-w-0 h-full overflow-y-auto bg-slate-50 print:h-auto print:overflow-visible print:bg-white print:p-0">
+                    {/* Header bar within panel if passed */}
+                    {header && (
+                        <div className="shrink-0 bg-white border-b border-gray-200 px-6 py-4 shadow-sm print:hidden">
+                            <div className="mx-auto flex items-center justify-between">
+                                {header}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Scrollable content inside the panel */}
+                    <main className="flex-1 p-4 sm:p-6 lg:p-8 print:p-0 print:m-0 print:overflow-visible">
+                        <div className="mx-auto print:m-0 print:p-0 print:w-full">
+                            {children}
+                        </div>
+                    </main>
+                </div>
+            </div>
         </div>
     );
 }
