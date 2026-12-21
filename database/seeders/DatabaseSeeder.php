@@ -31,5 +31,9 @@ class DatabaseSeeder extends Seeder
                 'password' => bcrypt('Eshmika@1234'),
             ]
         );
+
+        $this->call([
+            ImageSeeder::class,
+        ]);
     }
 }
