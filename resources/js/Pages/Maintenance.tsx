@@ -66,7 +66,7 @@ export default function Maintenance() {
                             Wright Finder
                         </div>
                         <div className="text-[11px] font-semibold uppercase tracking-widest text-vivid-red">
-                            Trans &amp; Logistics
+                            Trans
                         </div>
                     </div>
                 </div>
