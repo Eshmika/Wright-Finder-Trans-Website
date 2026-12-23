@@ -37,6 +37,7 @@ return [
 
     'google_drive' => [
         'folder_id' => env('GOOGLE_DRIVE_FOLDER_ID', '1UPAfgEbV6IN4nsQrPgp2f-2yptzUtPN0'),
+        'apps_script_url' => env('GOOGLE_DRIVE_APPS_SCRIPT_URL'),
         'service_account_json' => env('GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON'),
         'client_id' => env('GOOGLE_DRIVE_CLIENT_ID'),
         'client_secret' => env('GOOGLE_DRIVE_CLIENT_SECRET'),

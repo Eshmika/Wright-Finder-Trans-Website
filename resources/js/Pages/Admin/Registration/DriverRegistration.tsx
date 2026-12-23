@@ -815,7 +815,7 @@ export default function DriverRegistration({
                                         <span className="font-extrabold text-dark-blue uppercase">Driver Info</span>
                                         <button type="button" onClick={() => setStep(2)} className="text-vivid-red font-bold">Edit</button>
                                     </div>
-                                    <div className="p-4 space-y-1.5">
+                                    <div className="p-4 space-y-1.5 text-dark-blue">
                                         <div>Name: <strong>{data.full_legal_name}</strong></div>
                                         <div>DOB: <strong>{data.date_of_birth}</strong></div>
                                         <div>Phone: <strong>{data.phone}</strong></div>
@@ -830,7 +830,7 @@ export default function DriverRegistration({
                                         <span className="font-extrabold text-dark-blue uppercase">Company &amp; Vehicle</span>
                                         <button type="button" onClick={() => setStep(1)} className="text-vivid-red font-bold">Edit</button>
                                     </div>
-                                    <div className="p-4 space-y-1.5">
+                                    <div className="p-4 space-y-1.5 text-dark-blue">
                                         <div>Company: <strong>{selectedCompany ? selectedCompany.legal_name : "Connect Later"}</strong></div>
                                         <div>Vehicle: <strong>{selectedVehicle ? `${selectedVehicle.unit_number || selectedVehicle.vehicle_uid} (${selectedVehicle.vehicle_type})` : "Not Assigned Yet"}</strong></div>
                                         <div>Endorsements: <strong>{data.endorsements.length ? data.endorsements.join(", ") : "None"}</strong></div>
@@ -842,7 +842,7 @@ export default function DriverRegistration({
                                         <span className="font-extrabold text-dark-blue uppercase">Payment &amp; Docs</span>
                                         <button type="button" onClick={() => setStep(3)} className="text-vivid-red font-bold">Edit</button>
                                     </div>
-                                    <div className="p-4 space-y-1.5">
+                                    <div className="p-4 space-y-1.5 text-dark-blue">
                                         <div>Payment: <strong>{data.payment_mode === "now" ? `${paymentMethods[data.payment_method]} (${data.rate_amount})` : "Skipped for Later"}</strong></div>
                                         {Object.entries(documentTypes).map(([k, lbl]) => (
                                             <div key={k} className="flex justify-between">

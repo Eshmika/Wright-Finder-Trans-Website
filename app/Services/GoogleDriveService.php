@@ -5,8 +5,8 @@ namespace App\Services;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class GoogleDriveService
 {
@@ -33,6 +33,47 @@ class GoogleDriveService
         $mimeType = $file->getMimeType() ?: 'application/octet-stream';
         $fileSize = (int) $file->getSize();
 
+        $lastError = null;
+
+        // Option 1: Google Apps Script Web App bridge (works with personal Gmail Drive with zero quota limits)
+        $appsScriptUrl = config('services.google_drive.apps_script_url');
+        if ($appsScriptUrl) {
+            try {
+                $response = Http::timeout(45)->post($appsScriptUrl, [
+                    'folderId' => $this->rootFolderId,
+                    'subFolder' => $subFolder,
+                    'fileName' => $finalName,
+                    'mimeType' => $mimeType,
+                    'contentBase64' => base64_encode((string) file_get_contents($file->getRealPath())),
+                ]);
+
+                if ($response->successful() && $response->json('success') && $response->json('fileId')) {
+                    $fileId = (string) $response->json('fileId');
+                    $webViewLink = (string) ($response->json('webViewLink') ?: "https://drive.google.com/file/d/{$fileId}/view?usp=sharing");
+
+                    return [
+                        'file_name' => $originalName,
+                        'file_size' => $fileSize,
+                        'mime_type' => $mimeType,
+                        'google_drive_file_id' => $fileId,
+                        'google_drive_url' => $webViewLink,
+                        'local_path' => null,
+                        'storage_driver' => 'google_drive',
+                    ];
+                }
+
+                $lastError = $response->json('error') ?: "HTTP {$response->status()} from Google Apps Script.";
+                Log::error('Google Drive Apps Script upload failed.', [
+                    'status' => $response->status(),
+                    'body' => substr($response->body(), 0, 500),
+                ]);
+            } catch (\Throwable $e) {
+                $lastError = $e->getMessage();
+                Log::error('Google Drive Apps Script exception.', ['error' => $e->getMessage()]);
+            }
+        }
+
+        // Option 2: Direct Google Drive REST API v3 (OAuth2 Refresh Token or Service Account)
         $accessToken = $this->getAccessToken();
 
         if ($accessToken) {
@@ -55,38 +96,44 @@ class GoogleDriveService
                         'storage_driver' => 'google_drive',
                     ];
                 }
+
+                $lastError = 'Google Drive API did not return a file ID.';
             } catch (\Throwable $e) {
-                Log::warning('Google Drive upload failed; falling back to local storage.', [
+                $lastError = $e->getMessage();
+                Log::error('Google Drive API upload failed.', [
                     'error' => $e->getMessage(),
                     'file' => $originalName,
                 ]);
             }
         }
 
-        // Graceful fallback to local public storage when Google Drive credentials aren't configured yet
-        $cleanFolder = trim(str_replace('\\', '/', $subFolder), '/');
-        $storedPath = $file->storeAs("uploads/{$cleanFolder}", $finalName, 'public');
-        $publicUrl = asset('storage/'.$storedPath);
+        // Strictly Google Drive only — never save to local disk
+        $reason = $lastError
+            ? "Google Drive upload failed: {$lastError}"
+            : 'Google Drive is not configured. Please set GOOGLE_DRIVE_APPS_SCRIPT_URL (or valid Service Account / OAuth2 credentials) in .env.';
 
-        return [
-            'file_name' => $originalName,
-            'file_size' => $fileSize,
-            'mime_type' => $mimeType,
-            'google_drive_file_id' => null,
-            'google_drive_url' => $publicUrl,
-            'local_path' => $storedPath,
-            'storage_driver' => 'local_fallback',
-        ];
+        throw ValidationException::withMessages([
+            'file' => [$reason],
+        ]);
     }
 
     public function isConfigured(): bool
     {
-        return ! empty(config('services.google_drive.service_account_json'))
-            || (
-                ! empty(config('services.google_drive.client_id'))
-                && ! empty(config('services.google_drive.client_secret'))
-                && ! empty(config('services.google_drive.refresh_token'))
-            );
+        if (! empty(config('services.google_drive.apps_script_url'))) {
+            return true;
+        }
+
+        $sa = config('services.google_drive.service_account_json');
+        if (! empty($sa)) {
+            $trimmed = trim((string) $sa);
+            if (str_starts_with($trimmed, '{') || file_exists($trimmed) || file_exists(base_path($trimmed))) {
+                return true;
+            }
+        }
+
+        return ! empty(config('services.google_drive.client_id'))
+            && ! empty(config('services.google_drive.client_secret'))
+            && ! empty(config('services.google_drive.refresh_token'));
     }
 
     public function getRootFolderUrl(): string

@@ -251,14 +251,14 @@ export default function DriverShow({
                                 required
                                 value={companyForm.data.company_id}
                                 onChange={(e) => companyForm.setData("company_id", e.target.value)}
-                                className="rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs text-slate-800"
+                                className="h-11 rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-800 focus:border-dark-blue focus:outline-none focus:ring-2 focus:ring-dark-blue/15 transition"
                             >
                                 <option value="">Select Company...</option>
                                 {companies.map((c) => (
                                     <option key={c.id} value={c.id}>{c.legal_name} ({c.company_uid})</option>
                                 ))}
                             </select>
-                            <button type="submit" disabled={companyForm.processing} className="px-4 py-2 rounded-xl bg-dark-blue text-white text-xs font-bold">
+                            <button type="submit" disabled={companyForm.processing} className="h-11 px-5 rounded-xl bg-dark-blue hover:bg-dark-purple text-white text-xs font-bold transition whitespace-nowrap">
                                 Link Company
                             </button>
                         </div>
@@ -292,14 +292,14 @@ export default function DriverShow({
                         }}
                         className="space-y-4"
                     >
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-start">
                             <div>
-                                <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Select Vehicle *</label>
+                                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5">Select Vehicle <span className="text-vivid-red">*</span></label>
                                 <select
                                     required
                                     value={assignForm.data.vehicle_id}
                                     onChange={(e) => assignForm.setData("vehicle_id", e.target.value)}
-                                    className="w-full rounded-xl border border-gray-300 px-3 py-2 text-slate-800"
+                                    className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-800 focus:border-dark-blue focus:outline-none focus:ring-2 focus:ring-dark-blue/15 transition"
                                 >
                                     <option value="">Choose a vehicle...</option>
                                     {availableVehicles.map((v) => (
@@ -314,11 +314,11 @@ export default function DriverShow({
                             </div>
 
                             <div>
-                                <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Assignment Type *</label>
+                                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5">Assignment Type <span className="text-vivid-red">*</span></label>
                                 <select
                                     value={assignForm.data.assignment_type}
                                     onChange={(e) => assignForm.setData("assignment_type", e.target.value)}
-                                    className="w-full rounded-xl border border-gray-300 px-3 py-2 text-slate-800"
+                                    className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-800 focus:border-dark-blue focus:outline-none focus:ring-2 focus:ring-dark-blue/15 transition"
                                 >
                                     <option value="permanent">Permanent Move</option>
                                     <option value="temporary">Temporary Move</option>
@@ -326,14 +326,14 @@ export default function DriverShow({
                             </div>
 
                             <div>
-                                <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Reason for Assignment / Move *</label>
+                                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5">Reason for Assignment / Move <span className="text-vivid-red">*</span></label>
                                 <input
                                     type="text"
                                     required
                                     placeholder="e.g. Truck #001 in maintenance / new route"
                                     value={assignForm.data.reason}
                                     onChange={(e) => assignForm.setData("reason", e.target.value)}
-                                    className="w-full rounded-xl border border-gray-300 px-3 py-2 text-slate-800"
+                                    className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-dark-blue focus:outline-none focus:ring-2 focus:ring-dark-blue/15 transition"
                                 />
                             </div>
                         </div>
@@ -357,11 +357,11 @@ export default function DriverShow({
                             </label>
 
                             {assignForm.data.update_payment && (
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                                     <select
                                         value={assignForm.data.payment_method}
                                         onChange={(e) => assignForm.setData("payment_method", e.target.value)}
-                                        className="rounded-xl border border-gray-300 bg-white px-3 py-2 text-slate-800"
+                                        className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-800 focus:border-dark-blue focus:outline-none focus:ring-2 focus:ring-dark-blue/15 transition"
                                     >
                                         {Object.entries(paymentMethods).map(([k, lbl]) => (
                                             <option key={k} value={k}>{lbl}</option>
@@ -374,12 +374,12 @@ export default function DriverShow({
                                         placeholder="New Rate / Amount"
                                         value={assignForm.data.rate_amount}
                                         onChange={(e) => assignForm.setData("rate_amount", e.target.value)}
-                                        className="rounded-xl border border-gray-300 bg-white px-3 py-2 text-slate-800"
+                                        className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-dark-blue focus:outline-none focus:ring-2 focus:ring-dark-blue/15 transition"
                                     />
                                     <select
                                         value={assignForm.data.payment_frequency}
                                         onChange={(e) => assignForm.setData("payment_frequency", e.target.value)}
-                                        className="rounded-xl border border-gray-300 bg-white px-3 py-2 text-slate-800"
+                                        className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-800 focus:border-dark-blue focus:outline-none focus:ring-2 focus:ring-dark-blue/15 transition"
                                     >
                                         <option value="Weekly">Weekly</option>
                                         <option value="Bi-Weekly">Bi-Weekly</option>
@@ -452,21 +452,36 @@ export default function DriverShow({
                                 onSuccess: () => paymentForm.reset(),
                             });
                         }}
-                        className="p-4 rounded-2xl bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs"
+                        className="p-5 rounded-2xl bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-4 items-end"
                     >
-                        <select value={paymentForm.data.payment_method} onChange={(e) => paymentForm.setData("payment_method", e.target.value)} className="rounded-xl border border-gray-300 bg-white px-3 py-2 text-slate-800">
-                            {Object.entries(paymentMethods).map(([k, lbl]) => <option key={k} value={k}>{lbl}</option>)}
-                        </select>
-                        <input required type="number" step="0.01" placeholder="Rate / Amount" value={paymentForm.data.rate_amount} onChange={(e) => paymentForm.setData("rate_amount", e.target.value)} className="rounded-xl border border-gray-300 bg-white px-3 py-2 text-slate-800" />
-                        <select value={paymentForm.data.payment_frequency} onChange={(e) => paymentForm.setData("payment_frequency", e.target.value)} className="rounded-xl border border-gray-300 bg-white px-3 py-2 text-slate-800">
-                            <option value="Weekly">Weekly</option>
-                            <option value="Bi-Weekly">Bi-Weekly</option>
-                            <option value="Monthly">Monthly</option>
-                            <option value="Per Load">Per Load</option>
-                        </select>
-                        <input placeholder="Vehicle Type (Optional)" value={paymentForm.data.vehicle_type} onChange={(e) => paymentForm.setData("vehicle_type", e.target.value)} className="rounded-xl border border-gray-300 bg-white px-3 py-2 text-slate-800" />
-                        <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" onChange={(e) => paymentForm.setData("pay_agreement", e.target.files?.[0] || null)} className="text-xs text-slate-700 py-1" />
-                        <button type="submit" disabled={paymentForm.processing} className="px-4 py-2 rounded-xl bg-dark-blue text-white font-bold">
+                        <div>
+                            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5">Payment Method *</label>
+                            <select value={paymentForm.data.payment_method} onChange={(e) => paymentForm.setData("payment_method", e.target.value)} className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-800 focus:border-dark-blue focus:outline-none focus:ring-2 focus:ring-dark-blue/15 transition">
+                                {Object.entries(paymentMethods).map(([k, lbl]) => <option key={k} value={k}>{lbl}</option>)}
+                            </select>
+                        </div>
+                        <div>
+                            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5">Rate / Amount *</label>
+                            <input required type="number" step="0.01" placeholder="Rate / Amount" value={paymentForm.data.rate_amount} onChange={(e) => paymentForm.setData("rate_amount", e.target.value)} className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-dark-blue focus:outline-none focus:ring-2 focus:ring-dark-blue/15 transition" />
+                        </div>
+                        <div>
+                            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5">Frequency *</label>
+                            <select value={paymentForm.data.payment_frequency} onChange={(e) => paymentForm.setData("payment_frequency", e.target.value)} className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-800 focus:border-dark-blue focus:outline-none focus:ring-2 focus:ring-dark-blue/15 transition">
+                                <option value="Weekly">Weekly</option>
+                                <option value="Bi-Weekly">Bi-Weekly</option>
+                                <option value="Monthly">Monthly</option>
+                                <option value="Per Load">Per Load</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5">Vehicle Type (Optional)</label>
+                            <input placeholder="e.g. Semi Truck" value={paymentForm.data.vehicle_type} onChange={(e) => paymentForm.setData("vehicle_type", e.target.value)} className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-dark-blue focus:outline-none focus:ring-2 focus:ring-dark-blue/15 transition" />
+                        </div>
+                        <div>
+                            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5">Pay Agreement (Optional)</label>
+                            <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" onChange={(e) => paymentForm.setData("pay_agreement", e.target.files?.[0] || null)} className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-700 file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-slate-100 file:font-bold" />
+                        </div>
+                        <button type="submit" disabled={paymentForm.processing} className="h-11 px-5 rounded-xl bg-dark-blue hover:bg-dark-purple text-white text-xs font-bold transition border-b-[3px] border-vivid-red">
                             Save New Payment Setup
                         </button>
                     </form>
@@ -474,7 +489,7 @@ export default function DriverShow({
                     {driver.payment_setups.length > 0 && (
                         <div className="space-y-2 text-xs">
                             {driver.payment_setups.map((p) => (
-                                <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-2xl border border-gray-200">
+                                <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-2xl border border-gray-200 text-dark-blue">
                                     <div>
                                         <span className="font-bold text-slate-900">{paymentMethods[p.payment_method] || p.payment_method}</span>{" "}
                                         &bull; <strong>{p.rate_amount}</strong> ({p.payment_frequency})
@@ -576,10 +591,10 @@ export default function DriverShow({
                             }}
                             className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-wrap gap-3 items-center"
                         >
-                            <input type="file" required accept=".pdf,.jpg,.jpeg,.png,.webp" onChange={(e) => uploadForm.setData("file", e.target.files?.[0] || null)} className="text-xs" />
-                            <input type="date" value={uploadForm.data.expires_at} onChange={(e) => uploadForm.setData("expires_at", e.target.value)} className="rounded-xl border border-gray-300 bg-white px-3 py-1.5 text-xs" />
-                            <button type="submit" disabled={uploadForm.processing} className="px-4 py-1.5 rounded-xl bg-vivid-red text-white text-xs font-bold">Upload</button>
-                            <button type="button" onClick={() => setUploadType(null)} className="text-xs font-bold text-slate-500">Cancel</button>
+                            <input type="file" required accept=".pdf,.jpg,.jpeg,.png,.webp" onChange={(e) => uploadForm.setData("file", e.target.files?.[0] || null)} className="h-11 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-700" />
+                            <input type="date" value={uploadForm.data.expires_at} onChange={(e) => uploadForm.setData("expires_at", e.target.value)} className="h-11 rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-800 focus:border-dark-blue focus:outline-none focus:ring-2 focus:ring-dark-blue/15 transition" />
+                            <button type="submit" disabled={uploadForm.processing} className="h-11 px-5 rounded-xl bg-vivid-red hover:bg-red-700 text-white text-xs font-bold transition">Upload</button>
+                            <button type="button" onClick={() => setUploadType(null)} className="px-3 text-xs font-bold text-slate-500 hover:text-slate-800">Cancel</button>
                         </form>
                     )}
 
@@ -593,12 +608,12 @@ export default function DriverShow({
                             }}
                             className="p-4 rounded-2xl bg-purple/5 border border-purple/20 flex flex-wrap gap-3 items-center"
                         >
-                            <select value={reviewForm.data.status} onChange={(e) => reviewForm.setData("status", e.target.value)} className="rounded-xl border border-gray-300 bg-white px-3 py-1.5 text-xs">
+                            <select value={reviewForm.data.status} onChange={(e) => reviewForm.setData("status", e.target.value)} className="h-11 rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-800 focus:border-dark-blue focus:outline-none focus:ring-2 focus:ring-dark-blue/15 transition">
                                 {documentStatuses.map((s) => <option key={s} value={s}>{s}</option>)}
                             </select>
-                            <input placeholder="Admin notes..." value={reviewForm.data.admin_notes} onChange={(e) => reviewForm.setData("admin_notes", e.target.value)} className="flex-1 rounded-xl border border-gray-300 bg-white px-3 py-1.5 text-xs" />
-                            <button type="submit" disabled={reviewForm.processing} className="px-4 py-1.5 rounded-xl bg-dark-purple text-white text-xs font-bold">Save Review</button>
-                            <button type="button" onClick={() => setReviewDoc(null)} className="text-xs font-bold text-slate-500">Cancel</button>
+                            <input placeholder="Admin notes..." value={reviewForm.data.admin_notes} onChange={(e) => reviewForm.setData("admin_notes", e.target.value)} className="h-11 flex-1 min-w-[200px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-dark-blue focus:outline-none focus:ring-2 focus:ring-dark-blue/15 transition" />
+                            <button type="submit" disabled={reviewForm.processing} className="h-11 px-5 rounded-xl bg-dark-purple hover:bg-purple text-white text-xs font-bold transition">Save Review</button>
+                            <button type="button" onClick={() => setReviewDoc(null)} className="px-3 text-xs font-bold text-slate-500 hover:text-slate-800">Cancel</button>
                         </form>
                     )}
 
@@ -610,10 +625,10 @@ export default function DriverShow({
                         className="pt-4 border-t border-gray-100 flex flex-col sm:flex-row gap-3 items-end"
                     >
                         <div className="flex-1 w-full">
-                            <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">Email Upload Link to Driver</label>
-                            <input type="email" required value={linkForm.data.recipient_email} onChange={(e) => linkForm.setData("recipient_email", e.target.value)} className="w-full rounded-xl border border-gray-300 px-3.5 py-2 text-xs text-slate-800" />
+                            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5">Email Upload Link to Driver</label>
+                            <input type="email" required value={linkForm.data.recipient_email} onChange={(e) => linkForm.setData("recipient_email", e.target.value)} className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-800 focus:border-dark-blue focus:outline-none focus:ring-2 focus:ring-dark-blue/15 transition" />
                         </div>
-                        <button type="submit" disabled={linkForm.processing} className="px-5 py-2 rounded-xl bg-dark-blue text-white text-xs font-bold">
+                        <button type="submit" disabled={linkForm.processing} className="h-11 px-6 rounded-xl bg-dark-blue hover:bg-dark-purple text-white text-xs font-bold transition whitespace-nowrap">
                             Send Link
                         </button>
                     </form>
