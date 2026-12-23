@@ -120,10 +120,20 @@ export default function BusinessRegistration({
         }
     };
 
+    const formatPhone = (raw: string): string => {
+        const digits = raw.replace(/\D/g, "").slice(0, 10);
+        if (digits.length <= 3) return digits;
+        if (digits.length <= 6) return `(${digits.slice(0, 3)}) ${digits.slice(3)}`;
+        return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+    };
+
+    const phoneDigits = data.phone.replace(/\D/g, "");
+    const isPhoneValid = phoneDigits.length === 10;
+
     const canProceedStep1 =
         data.legal_name.trim() !== "" &&
         data.email.trim() !== "" &&
-        data.phone.trim() !== "" &&
+        isPhoneValid &&
         data.address.trim() !== "" &&
         data.owner_full_name.trim() !== "" &&
         data.usdot_number.trim() !== "" &&
@@ -332,13 +342,32 @@ export default function BusinessRegistration({
                                     Business Phone <span className="text-vivid-red">*</span>
                                 </label>
                                 <input
-                                    type="text"
+                                    type="tel"
+                                    inputMode="numeric"
                                     required
+                                    maxLength={14}
                                     value={data.phone}
-                                    onChange={(e) => setData("phone", e.target.value)}
+                                    onChange={(e) => setData("phone", formatPhone(e.target.value))}
                                     placeholder="(555) 123-4567"
-                                    className="w-full bg-white border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 focus:border-purple focus:ring-2 focus:ring-purple/20"
+                                    className={`w-full bg-white border rounded-xl px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 transition ${
+                                        data.phone.length === 0
+                                            ? "border-gray-300 focus:border-purple focus:ring-purple/20"
+                                            : isPhoneValid
+                                              ? "border-emerald-500 focus:border-emerald-500 focus:ring-emerald-500/20"
+                                              : "border-vivid-red focus:border-vivid-red focus:ring-vivid-red/20"
+                                    }`}
                                 />
+                                {data.phone.length > 0 && (
+                                    <p
+                                        className={`mt-1 text-[11px] font-semibold ${
+                                            isPhoneValid ? "text-emerald-600" : "text-vivid-red"
+                                        }`}
+                                    >
+                                        {isPhoneValid
+                                            ? "✓ Valid 10-digit phone number"
+                                            : `${phoneDigits.length}/10 digits — enter a valid 10-digit U.S. phone number`}
+                                    </p>
+                                )}
                                 <InputError message={errors.phone} className="mt-1" />
                             </div>
 
@@ -649,12 +678,28 @@ export default function BusinessRegistration({
                                             <div>
                                                 <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Phone *</label>
                                                 <input
-                                                    type="text"
+                                                    type="tel"
+                                                    inputMode="numeric"
                                                     required
+                                                    maxLength={14}
+                                                    placeholder="(555) 123-4567"
                                                     value={drv.phone}
-                                                    onChange={(e) => updateDriverRow(idx, { phone: e.target.value })}
-                                                    className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
+                                                    onChange={(e) => updateDriverRow(idx, { phone: formatPhone(e.target.value) })}
+                                                    className={`w-full rounded-xl border bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 ${
+                                                        drv.phone.length === 0
+                                                            ? "border-gray-300"
+                                                            : drv.phone.replace(/\D/g, "").length === 10
+                                                              ? "border-emerald-500 focus:ring-emerald-500/20"
+                                                              : "border-vivid-red focus:ring-vivid-red/20"
+                                                    }`}
                                                 />
+                                                {drv.phone.length > 0 && (
+                                                    <p className={`mt-0.5 text-[10px] font-semibold ${drv.phone.replace(/\D/g, "").length === 10 ? "text-emerald-600" : "text-vivid-red"}`}>
+                                                        {drv.phone.replace(/\D/g, "").length === 10
+                                                            ? "✓ Valid 10-digit phone"
+                                                            : `${drv.phone.replace(/\D/g, "").length}/10 digits`}
+                                                    </p>
+                                                )}
                                             </div>
                                             <div>
                                                 <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Email *</label>

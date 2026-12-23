@@ -92,7 +92,17 @@ class RegistrationController extends Controller
             'legal_name' => ['required', 'string', 'max:255'],
             'dba_name' => ['nullable', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255'],
-            'phone' => ['required', 'string', 'max:40'],
+            'phone' => [
+                'required',
+                'string',
+                'max:40',
+                function (string $attribute, mixed $value, \Closure $fail) {
+                    $digits = preg_replace('/\D+/', '', (string) $value);
+                    if (strlen($digits) !== 10) {
+                        $fail('The phone number must contain exactly 10 digits.');
+                    }
+                },
+            ],
             'address' => ['required', 'string', 'max:1000'],
             'owner_full_name' => ['required', 'string', 'max:255'],
             'usdot_number' => ['required', 'string', 'max:50', 'unique:companies,usdot_number'],
@@ -290,7 +300,17 @@ class RegistrationController extends Controller
 
             'full_legal_name' => ['required', 'string', 'max:255'],
             'date_of_birth' => ['required', 'date'],
-            'phone' => ['required', 'string', 'max:40'],
+            'phone' => [
+                'required',
+                'string',
+                'max:40',
+                function (string $attribute, mixed $value, \Closure $fail) {
+                    $digits = preg_replace('/\D+/', '', (string) $value);
+                    if (strlen($digits) !== 10) {
+                        $fail('The phone number must contain exactly 10 digits.');
+                    }
+                },
+            ],
             'email' => ['required', 'email', 'max:255', 'unique:drivers,email'],
             'address' => ['required', 'string', 'max:1000'],
             'license_number' => ['required', 'string', 'max:80'],

@@ -157,13 +157,23 @@ export default function DriverRegistration({
         });
     };
 
+    const formatPhone = (raw: string): string => {
+        const digits = raw.replace(/\D/g, "").slice(0, 10);
+        if (digits.length <= 3) return digits;
+        if (digits.length <= 6) return `(${digits.slice(0, 3)}) ${digits.slice(3)}`;
+        return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+    };
+
+    const phoneDigits = data.phone.replace(/\D/g, "");
+    const isPhoneValid = phoneDigits.length === 10;
+
     const canProceedStep1 =
         data.company_mode === "later" || (data.company_mode === "existing" && data.company_id !== "");
 
     const canProceedStep2 =
         data.full_legal_name.trim() !== "" &&
         data.date_of_birth !== "" &&
-        data.phone.trim() !== "" &&
+        isPhoneValid &&
         data.email.trim() !== "" &&
         data.address.trim() !== "" &&
         data.license_number.trim() !== "" &&
@@ -215,7 +225,7 @@ export default function DriverRegistration({
         >
             <Head title="Register as a Driver - Wright Finder Trans" />
 
-            <form onSubmit={submit} className="max-w-5xl space-y-6">
+            <form onSubmit={submit} className="space-y-6">
                 {/* Stepper */}
                 <div className="bg-white border border-gray-200 rounded-2xl p-4 shadow-sm">
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -441,13 +451,33 @@ export default function DriverRegistration({
                                     <div>
                                         <label className="block text-xs font-bold uppercase text-slate-700 mb-1">Phone Number *</label>
                                         <input
-                                            type="text"
+                                            type="tel"
+                                            inputMode="numeric"
                                             required
+                                            maxLength={14}
                                             value={data.phone}
-                                            onChange={(e) => setData("phone", e.target.value)}
+                                            onChange={(e) => setData("phone", formatPhone(e.target.value))}
                                             placeholder="(555) 123-4567"
-                                            className="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm text-slate-800"
+                                            className={`w-full rounded-xl border px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 transition ${
+                                                data.phone.length === 0
+                                                    ? "border-gray-300 focus:border-purple focus:ring-purple/20"
+                                                    : isPhoneValid
+                                                      ? "border-emerald-500 focus:border-emerald-500 focus:ring-emerald-500/20"
+                                                      : "border-vivid-red focus:border-vivid-red focus:ring-vivid-red/20"
+                                            }`}
                                         />
+                                        {data.phone.length > 0 && (
+                                            <p
+                                                className={`mt-1 text-[11px] font-semibold ${
+                                                    isPhoneValid ? "text-emerald-600" : "text-vivid-red"
+                                                }`}
+                                            >
+                                                {isPhoneValid
+                                                    ? "✓ Valid 10-digit phone number"
+                                                    : `${phoneDigits.length}/10 digits — enter a valid 10-digit U.S. phone number`}
+                                            </p>
+                                        )}
+                                        <InputError message={errors.phone} className="mt-1" />
                                     </div>
                                     <div>
                                         <label className="block text-xs font-bold uppercase text-slate-700 mb-1">Email Address *</label>
