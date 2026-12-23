@@ -53,6 +53,7 @@ type RegistrationOptionId = "business" | "driver" | "wft" | "dispatcher";
 const REGISTRATION_OPTIONS: {
     id: RegistrationOptionId;
     title: string;
+    subtitle: string;
     description: string;
     badge?: string;
     routeName: string;
@@ -60,30 +61,34 @@ const REGISTRATION_OPTIONS: {
     {
         id: "business",
         title: "Register a Trucking Business",
+        subtitle: "Own USDOT / MC Authority",
         description:
-            "For businesses with their own USDOT/MC information. Creates a unique company profile with documents and optional drivers.",
+            "Create one unique company profile with USDOT/MC documents and add vehicles or multiple drivers anytime.",
         routeName: "admin.registration.business.create",
     },
     {
         id: "driver",
         title: "Register as a Driver",
+        subtitle: "CDL & Non-CDL Profiles",
         description:
-            "Add a driver to an existing registered company or create a permanent driver profile to connect to a company later.",
+            "Join an existing registered company or save a permanent driver profile to connect to a company later.",
         routeName: "admin.registration.driver.create",
     },
     {
         id: "wft",
         title: "Register with WFT",
+        subtitle: "Under WFT Carrier Authority",
         description:
-            "For truck owners operating under WFT’s carrier authority, or registering a WFT vehicle.",
+            "For truck owners operating under WFT’s carrier authority or registering a WFT fleet vehicle.",
         badge: "Next Phase",
         routeName: "admin.registration.wft.create",
     },
     {
         id: "dispatcher",
         title: "Register as a Dispatcher",
+        subtitle: "Fleet & Load Coordination",
         description:
-            "For dispatchers managing assigned vehicles and dispatch activities for registered companies.",
+            "For dispatchers managing assigned vehicles, load scheduling, and daily dispatch operations.",
         badge: "Next Phase",
         routeName: "admin.registration.dispatcher.create",
     },
@@ -112,15 +117,16 @@ export default function RegistrationIndex({
         "companies",
     );
 
+    const selectedOption = REGISTRATION_OPTIONS.find(
+        (o) => o.id === selectedType,
+    )!;
+
     const handleContinue = () => {
-        const option = REGISTRATION_OPTIONS.find((o) => o.id === selectedType);
-        if (option) {
-            router.visit(route(option.routeName));
-        }
+        router.visit(route(selectedOption.routeName));
     };
 
     const renderOptionIcon = (id: RegistrationOptionId, active: boolean) => {
-        const cls = `w-7 h-7 ${active ? "text-vivid-red" : "text-dark-blue"}`;
+        const cls = `w-6 h-6 transition-colors ${active ? "text-white" : "text-dark-blue"}`;
         if (id === "business") {
             return (
                 <svg className={cls} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
@@ -154,14 +160,14 @@ export default function RegistrationIndex({
             header={
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 w-full">
                     <div>
-                        <h2 className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
+                        <h2 className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2.5">
                             <span>Registration Center</span>
-                            <span className="text-xs bg-vivid-red/10 text-vivid-red font-semibold px-2.5 py-0.5 rounded-full border border-vivid-red/20">
+                            <span className="text-[11px] bg-dark-blue/10 text-dark-blue font-bold px-2.5 py-0.5 rounded-full border border-dark-blue/15">
                                 WFT Onboarding
                             </span>
                         </h2>
                         <p className="text-xs text-slate-500 mt-0.5">
-                            Choose a registration workflow or manage existing trucking companies, drivers, and compliance documents.
+                            Start a new onboarding workflow or manage registered trucking businesses, drivers, and compliance documents.
                         </p>
                     </div>
 
@@ -169,132 +175,196 @@ export default function RegistrationIndex({
                         href={googleDrive.folder_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-2 bg-white border border-gray-200 px-3.5 py-2 rounded-2xl shadow-sm text-xs font-semibold text-slate-700 hover:border-vivid-red/40 hover:text-vivid-red transition self-start sm:self-auto"
+                        className="inline-flex items-center gap-2 bg-white border border-slate-200 px-4 py-2 rounded-xl shadow-sm text-xs font-bold text-slate-700 hover:border-vivid-red/40 hover:text-vivid-red transition self-start sm:self-auto"
                     >
                         <span
                             className={`w-2 h-2 rounded-full ${googleDrive.configured ? "bg-emerald-500" : "bg-amber-400"}`}
                         />
-                        <span>Google Drive Media Folder</span>
+                        <span>Google Drive Folder</span>
+                        <svg className="w-3.5 h-3.5 opacity-60" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
+                        </svg>
                     </a>
                 </div>
             }
         >
             <Head title="Registration - Wright Finder Trans" />
 
-            <div className="space-y-6">
-                {/* Summary KPI Strip */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="max-w-7xl mx-auto space-y-6">
+                {/* KPI Cards */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                     {[
-                        { label: "Registered Companies", value: stats.companies, accent: "text-dark-purple" },
-                        { label: "Registered Drivers", value: stats.drivers, accent: "text-dark-blue" },
-                        { label: "Active Vehicles", value: stats.vehicles, accent: "text-emerald-600" },
-                        { label: "Pending Documents", value: stats.pending_documents, accent: "text-vivid-red" },
-                    ].map((s) => (
-                        <div key={s.label} className="bg-white border border-gray-200 rounded-2xl p-4 shadow-sm">
-                            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                                {s.label}
-                            </p>
-                            <p className={`text-2xl font-black mt-1 ${s.accent}`}>{s.value}</p>
+                        {
+                            label: "Registered Companies",
+                            value: stats.companies,
+                            bg: "bg-dark-purple/10",
+                            text: "text-dark-purple",
+                            icon: "M3.75 21h16.5M4.5 3h15M5.25 3v18m13.5-18v18",
+                        },
+                        {
+                            label: "Registered Drivers",
+                            value: stats.drivers,
+                            bg: "bg-dark-blue/10",
+                            text: "text-dark-blue",
+                            icon: "M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0",
+                        },
+                        {
+                            label: "Active Vehicles",
+                            value: stats.vehicles,
+                            bg: "bg-emerald-50",
+                            text: "text-emerald-600",
+                            icon: "M8.25 18.75a1.5 1.5 0 01-3 0m12 0a1.5 1.5 0 01-3 0M3 13.5h18",
+                        },
+                        {
+                            label: "Pending Documents",
+                            value: stats.pending_documents,
+                            bg: "bg-rose-50",
+                            text: "text-vivid-red",
+                            icon: "M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z",
+                        },
+                    ].map((item) => (
+                        <div
+                            key={item.label}
+                            className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm flex items-center justify-between gap-4"
+                        >
+                            <div>
+                                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                                    {item.label}
+                                </p>
+                                <p className={`text-3xl font-black mt-1 ${item.text}`}>
+                                    {item.value}
+                                </p>
+                            </div>
+                            <div className={`w-12 h-12 rounded-2xl ${item.bg} ${item.text} flex items-center justify-center shrink-0`}>
+                                <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                                    <path strokeLinecap="round" strokeLinejoin="round" d={item.icon} />
+                                </svg>
+                            </div>
                         </div>
                     ))}
                 </div>
 
-                {/* Choose Registration Type Card */}
-                <div className="bg-white border border-gray-200 rounded-3xl p-6 sm:p-8 shadow-sm">
-                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-5 mb-6 border-b border-gray-100">
-                        <div>
-                            <h3 className="text-lg font-extrabold text-slate-900">
-                                Choose Registration Type
-                            </h3>
-                            <p className="text-xs text-slate-500 mt-0.5">
-                                Each selection opens its own dedicated workflow with only the fields relevant to that registration type.
-                            </p>
+                {/* Choose Registration Type Panel */}
+                <div className="bg-white border border-slate-200/80 rounded-3xl shadow-sm overflow-hidden">
+                    {/* Navy Top Banner */}
+                    <div className="bg-dark-blue px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div className="flex items-center gap-3">
+                            <div className="w-9 h-9 rounded-xl bg-white/10 text-white flex items-center justify-center shrink-0">
+                                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                                </svg>
+                            </div>
+                            <div>
+                                <h3 className="text-base font-bold text-white leading-tight">
+                                    Choose Registration Type
+                                </h3>
+                                <p className="text-[11px] text-white/75">
+                                    Select one option below to launch its dedicated registration workflow.
+                                </p>
+                            </div>
                         </div>
-                        <span className="text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-dark-blue text-white self-start sm:self-auto">
+                        <span className="self-start sm:self-auto px-3 py-1 rounded-full bg-vivid-red text-white text-[11px] font-bold uppercase tracking-wider">
                             Step 1
                         </span>
                     </div>
 
-                    <div className="space-y-3.5">
-                        {REGISTRATION_OPTIONS.map((option) => {
-                            const active = selectedType === option.id;
-                            return (
-                                <button
-                                    key={option.id}
-                                    type="button"
-                                    onClick={() => setSelectedType(option.id)}
-                                    className={`w-full text-left flex items-center justify-between gap-4 p-4 sm:p-5 rounded-2xl border-2 transition-all ${
-                                        active
-                                            ? "border-vivid-red bg-red-50/40 shadow-md shadow-vivid-red/10"
-                                            : "border-gray-200 bg-white hover:border-slate-300 hover:bg-slate-50/60"
-                                    }`}
-                                >
-                                    <div className="flex items-center gap-4 min-w-0">
-                                        <div
-                                            className={`w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 border ${
-                                                active
-                                                    ? "bg-vivid-red/10 border-vivid-red/25"
-                                                    : "bg-slate-100 border-slate-200"
-                                            }`}
-                                        >
-                                            {renderOptionIcon(option.id, active)}
-                                        </div>
-                                        <div className="border-l border-gray-200 pl-4 min-w-0">
-                                            <div className="flex items-center gap-2 flex-wrap">
-                                                <span className="text-base font-bold text-slate-900">
-                                                    {option.title}
-                                                </span>
-                                                {option.badge && (
-                                                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
-                                                        {option.badge}
-                                                    </span>
-                                                )}
-                                            </div>
-                                            <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                                                {option.description}
-                                            </p>
-                                        </div>
-                                    </div>
-
-                                    <div
-                                        className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 transition ${
+                    {/* 2x2 Aligned Option Grid */}
+                    <div className="p-6 sm:p-8">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            {REGISTRATION_OPTIONS.map((option) => {
+                                const active = selectedType === option.id;
+                                return (
+                                    <button
+                                        key={option.id}
+                                        type="button"
+                                        onClick={() => setSelectedType(option.id)}
+                                        className={`group relative h-full flex flex-col justify-between text-left p-5 rounded-2xl border-2 transition-all duration-200 ${
                                             active
-                                                ? "border-vivid-red bg-vivid-red"
-                                                : "border-slate-300 bg-white"
+                                                ? "border-vivid-red bg-gradient-to-br from-rose-50/60 to-white shadow-md shadow-vivid-red/10"
+                                                : "border-slate-200 bg-white hover:border-dark-blue/40 hover:bg-slate-50/50"
                                         }`}
                                     >
-                                        {active && (
-                                            <span className="w-2.5 h-2.5 rounded-full bg-white" />
-                                        )}
-                                    </div>
-                                </button>
-                            );
-                        })}
-                    </div>
+                                        <div className="flex items-start justify-between gap-4">
+                                            <div className="flex items-center gap-3.5">
+                                                <div
+                                                    className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 transition-colors ${
+                                                        active
+                                                            ? "bg-vivid-red shadow-md shadow-vivid-red/25"
+                                                            : "bg-slate-100 group-hover:bg-dark-blue/10"
+                                                    }`}
+                                                >
+                                                    {renderOptionIcon(option.id, active)}
+                                                </div>
+                                                <div>
+                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                        <span className="text-sm font-extrabold text-slate-900">
+                                                            {option.title}
+                                                        </span>
+                                                        {option.badge && (
+                                                            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200">
+                                                                {option.badge}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <div className="text-[11px] font-semibold text-dark-blue/80 mt-0.5">
+                                                        {option.subtitle}
+                                                    </div>
+                                                </div>
+                                            </div>
 
-                    <div className="mt-6 pt-5 border-t border-gray-100 flex justify-end">
-                        <button
-                            type="button"
-                            onClick={handleContinue}
-                            className="inline-flex items-center gap-2 px-7 py-3 rounded-xl bg-dark-blue hover:bg-dark-purple text-white text-sm font-bold shadow-md transition active:scale-95 border-b-2 border-vivid-red"
-                        >
-                            <span>Continue</span>
-                            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
-                            </svg>
-                        </button>
+                                            <div
+                                                className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-1 transition ${
+                                                    active
+                                                        ? "border-vivid-red bg-vivid-red"
+                                                        : "border-slate-300 bg-white"
+                                                }`}
+                                            >
+                                                {active && (
+                                                    <span className="w-2 h-2 rounded-full bg-white" />
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        <p className="text-xs text-slate-500 mt-4 leading-relaxed">
+                                            {option.description}
+                                        </p>
+                                    </button>
+                                );
+                            })}
+                        </div>
+
+                        {/* Footer Action Bar */}
+                        <div className="mt-6 pt-5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="text-xs text-slate-500">
+                                Selected workflow:{" "}
+                                <span className="font-bold text-slate-900">
+                                    {selectedOption.title}
+                                </span>
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={handleContinue}
+                                className="inline-flex items-center justify-center gap-2 px-8 py-3 rounded-xl bg-dark-blue hover:bg-dark-purple text-white text-sm font-bold shadow-md transition active:scale-[0.98] border-b-[3px] border-vivid-red"
+                            >
+                                <span>Continue</span>
+                                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+                                </svg>
+                            </button>
+                        </div>
                     </div>
                 </div>
 
-                {/* Registered Directory (Companies & Drivers) */}
-                <div className="bg-white border border-gray-200 rounded-3xl p-6 sm:p-8 shadow-sm">
-                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 mb-5 border-b border-gray-100">
+                {/* Registered Profiles Directory */}
+                <div className="bg-white border border-slate-200/80 rounded-3xl shadow-sm overflow-hidden">
+                    <div className="px-6 py-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div>
-                            <h3 className="text-base font-bold text-slate-900">
+                            <h3 className="text-base font-extrabold text-slate-900">
                                 Registered Profiles &amp; Document Review
                             </h3>
-                            <p className="text-xs text-slate-500">
-                                Click any company or driver to review documents, send upload links, add drivers, or manage vehicle assignments.
+                            <p className="text-xs text-slate-500 mt-0.5">
+                                Open any company or driver profile to review documents, send upload links, or assign vehicles.
                             </p>
                         </div>
 
@@ -304,7 +374,7 @@ export default function RegistrationIndex({
                                 onClick={() => setDirectoryTab("companies")}
                                 className={`px-4 py-1.5 rounded-lg text-xs font-bold transition ${
                                     directoryTab === "companies"
-                                        ? "bg-white text-slate-900 shadow-sm"
+                                        ? "bg-white text-dark-blue shadow-sm"
                                         : "text-slate-500 hover:text-slate-800"
                                 }`}
                             >
@@ -315,7 +385,7 @@ export default function RegistrationIndex({
                                 onClick={() => setDirectoryTab("drivers")}
                                 className={`px-4 py-1.5 rounded-lg text-xs font-bold transition ${
                                     directoryTab === "drivers"
-                                        ? "bg-white text-slate-900 shadow-sm"
+                                        ? "bg-white text-dark-blue shadow-sm"
                                         : "text-slate-500 hover:text-slate-800"
                                 }`}
                             >
@@ -324,50 +394,120 @@ export default function RegistrationIndex({
                         </div>
                     </div>
 
-                    {directoryTab === "companies" ? (
-                        companies.length === 0 ? (
-                            <p className="text-center py-8 text-xs text-slate-400">
-                                No trucking companies registered yet. Select “Register a Trucking Business” above to create one.
-                            </p>
+                    <div className="p-6">
+                        {directoryTab === "companies" ? (
+                            companies.length === 0 ? (
+                                <div className="py-10 text-center">
+                                    <p className="text-sm font-bold text-slate-600">No trucking companies registered yet</p>
+                                    <p className="text-xs text-slate-400 mt-1">
+                                        Select “Register a Trucking Business” above and click Continue to create your first company profile.
+                                    </p>
+                                </div>
+                            ) : (
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-left text-xs">
+                                        <thead>
+                                            <tr className="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                                                <th className="py-3 pr-4">Company ID</th>
+                                                <th className="py-3 pr-4">Company &amp; Owner</th>
+                                                <th className="py-3 pr-4">USDOT / MC</th>
+                                                <th className="py-3 pr-4">Connected</th>
+                                                <th className="py-3 pr-4">Status</th>
+                                                <th className="py-3 text-right">Action</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100">
+                                            {companies.map((c) => (
+                                                <tr key={c.id} className="hover:bg-slate-50/70 transition">
+                                                    <td className="py-3.5 pr-4 font-extrabold text-dark-purple whitespace-nowrap">
+                                                        {c.company_uid}
+                                                    </td>
+                                                    <td className="py-3.5 pr-4">
+                                                        <div className="font-bold text-slate-900">{c.legal_name}</div>
+                                                        <div className="text-[11px] text-slate-500">{c.owner_full_name}</div>
+                                                    </td>
+                                                    <td className="py-3.5 pr-4 whitespace-nowrap text-slate-700">
+                                                        <div className="font-semibold">USDOT #{c.usdot_number}</div>
+                                                        {c.mc_number && (
+                                                            <div className="text-[11px] text-slate-400">MC #{c.mc_number}</div>
+                                                        )}
+                                                    </td>
+                                                    <td className="py-3.5 pr-4 whitespace-nowrap text-slate-600">
+                                                        {c.drivers_count} Drivers &bull; {c.vehicles_count} Vehicles
+                                                    </td>
+                                                    <td className="py-3.5 pr-4 whitespace-nowrap">
+                                                        <span className={`inline-flex px-2.5 py-1 rounded-full text-[11px] font-bold border ${statusBadge(c.registration_status)}`}>
+                                                            {c.registration_status}
+                                                        </span>
+                                                    </td>
+                                                    <td className="py-3.5 text-right whitespace-nowrap">
+                                                        <Link
+                                                            href={route("admin.companies.show", c.id)}
+                                                            className="inline-flex items-center px-3.5 py-1.5 rounded-lg bg-dark-blue hover:bg-dark-purple text-white text-xs font-bold transition"
+                                                        >
+                                                            Manage
+                                                        </Link>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )
+                        ) : drivers.length === 0 ? (
+                            <div className="py-10 text-center">
+                                <p className="text-sm font-bold text-slate-600">No drivers registered yet</p>
+                                <p className="text-xs text-slate-400 mt-1">
+                                    Select “Register as a Driver” above and click Continue to register a driver profile.
+                                </p>
+                            </div>
                         ) : (
                             <div className="overflow-x-auto">
                                 <table className="w-full text-left text-xs">
                                     <thead>
-                                        <tr className="border-b border-gray-200 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                                            <th className="py-3 pr-4">Company ID</th>
-                                            <th className="py-3 pr-4">Legal Name / Owner</th>
-                                            <th className="py-3 pr-4">USDOT / MC</th>
-                                            <th className="py-3 pr-4">Fleet</th>
+                                        <tr className="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                                            <th className="py-3 pr-4">Driver ID</th>
+                                            <th className="py-3 pr-4">Driver</th>
+                                            <th className="py-3 pr-4">Company</th>
+                                            <th className="py-3 pr-4">License</th>
+                                            <th className="py-3 pr-4">Vehicle</th>
                                             <th className="py-3 pr-4">Status</th>
                                             <th className="py-3 text-right">Action</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-gray-100">
-                                        {companies.map((c) => (
-                                            <tr key={c.id} className="hover:bg-slate-50/70">
-                                                <td className="py-3.5 pr-4 font-bold text-dark-purple whitespace-nowrap">
-                                                    {c.company_uid}
+                                    <tbody className="divide-y divide-slate-100">
+                                        {drivers.map((d) => (
+                                            <tr key={d.id} className="hover:bg-slate-50/70 transition">
+                                                <td className="py-3.5 pr-4 font-extrabold text-dark-blue whitespace-nowrap">
+                                                    {d.driver_uid}
                                                 </td>
                                                 <td className="py-3.5 pr-4">
-                                                    <div className="font-bold text-slate-900">{c.legal_name}</div>
-                                                    <div className="text-[11px] text-slate-500">{c.owner_full_name}</div>
+                                                    <div className="font-bold text-slate-900">{d.full_legal_name}</div>
+                                                    <div className="text-[11px] text-slate-500">{d.email}</div>
                                                 </td>
-                                                <td className="py-3.5 pr-4 text-slate-700 whitespace-nowrap">
-                                                    <div>USDOT: <span className="font-semibold">{c.usdot_number}</span></div>
-                                                    {c.mc_number && <div className="text-[11px] text-slate-500">MC: {c.mc_number}</div>}
-                                                </td>
-                                                <td className="py-3.5 pr-4 text-slate-600 whitespace-nowrap">
-                                                    {c.drivers_count} Drivers &bull; {c.vehicles_count} Vehicles
+                                                <td className="py-3.5 pr-4 text-slate-700">
+                                                    {d.company ? d.company.legal_name : (
+                                                        <span className="text-amber-600 font-semibold">Connect Later</span>
+                                                    )}
                                                 </td>
                                                 <td className="py-3.5 pr-4 whitespace-nowrap">
-                                                    <span className={`inline-flex px-2.5 py-1 rounded-full text-[11px] font-bold border ${statusBadge(c.registration_status)}`}>
-                                                        {c.registration_status}
+                                                    <span className="font-bold text-slate-800">{d.license_category}</span>
+                                                    {d.license_class && <span className="text-slate-500"> ({d.license_class})</span>}
+                                                </td>
+                                                <td className="py-3.5 pr-4 text-slate-600 whitespace-nowrap">
+                                                    {d.current_vehicle
+                                                        ? `${d.current_vehicle.unit_number || d.current_vehicle.vehicle_uid} (${d.current_vehicle.vehicle_type})`
+                                                        : "Unassigned"}
+                                                </td>
+                                                <td className="py-3.5 pr-4 whitespace-nowrap">
+                                                    <span className={`inline-flex px-2.5 py-1 rounded-full text-[11px] font-bold border ${statusBadge(d.registration_status)}`}>
+                                                        {d.registration_status}
                                                     </span>
                                                 </td>
                                                 <td className="py-3.5 text-right whitespace-nowrap">
                                                     <Link
-                                                        href={route("admin.companies.show", c.id)}
-                                                        className="inline-flex items-center px-3 py-1.5 rounded-lg bg-dark-blue hover:bg-dark-purple text-white text-xs font-semibold transition"
+                                                        href={route("admin.drivers.show", d.id)}
+                                                        className="inline-flex items-center px-3.5 py-1.5 rounded-lg bg-dark-blue hover:bg-dark-purple text-white text-xs font-bold transition"
                                                     >
                                                         Manage
                                                     </Link>
@@ -377,68 +517,8 @@ export default function RegistrationIndex({
                                     </tbody>
                                 </table>
                             </div>
-                        )
-                    ) : drivers.length === 0 ? (
-                        <p className="text-center py-8 text-xs text-slate-400">
-                            No drivers registered yet. Select “Register as a Driver” above to add one.
-                        </p>
-                    ) : (
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-left text-xs">
-                                <thead>
-                                    <tr className="border-b border-gray-200 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                                        <th className="py-3 pr-4">Driver ID</th>
-                                        <th className="py-3 pr-4">Driver</th>
-                                        <th className="py-3 pr-4">Company</th>
-                                        <th className="py-3 pr-4">License</th>
-                                        <th className="py-3 pr-4">Assigned Vehicle</th>
-                                        <th className="py-3 pr-4">Status</th>
-                                        <th className="py-3 text-right">Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-gray-100">
-                                    {drivers.map((d) => (
-                                        <tr key={d.id} className="hover:bg-slate-50/70">
-                                            <td className="py-3.5 pr-4 font-bold text-dark-blue whitespace-nowrap">
-                                                {d.driver_uid}
-                                            </td>
-                                            <td className="py-3.5 pr-4">
-                                                <div className="font-bold text-slate-900">{d.full_legal_name}</div>
-                                                <div className="text-[11px] text-slate-500">{d.email}</div>
-                                            </td>
-                                            <td className="py-3.5 pr-4 text-slate-700">
-                                                {d.company ? d.company.legal_name : (
-                                                    <span className="text-amber-600 font-semibold">Unassigned (Connect Later)</span>
-                                                )}
-                                            </td>
-                                            <td className="py-3.5 pr-4 whitespace-nowrap">
-                                                <span className="font-semibold text-slate-800">{d.license_category}</span>
-                                                {d.license_class && <span className="text-slate-500"> ({d.license_class})</span>}
-                                            </td>
-                                            <td className="py-3.5 pr-4 text-slate-600 whitespace-nowrap">
-                                                {d.current_vehicle
-                                                    ? `${d.current_vehicle.unit_number || d.current_vehicle.vehicle_uid} (${d.current_vehicle.vehicle_type})`
-                                                    : "Not Assigned"}
-                                            </td>
-                                            <td className="py-3.5 pr-4 whitespace-nowrap">
-                                                <span className={`inline-flex px-2.5 py-1 rounded-full text-[11px] font-bold border ${statusBadge(d.registration_status)}`}>
-                                                    {d.registration_status}
-                                                </span>
-                                            </td>
-                                            <td className="py-3.5 text-right whitespace-nowrap">
-                                                <Link
-                                                    href={route("admin.drivers.show", d.id)}
-                                                    className="inline-flex items-center px-3 py-1.5 rounded-lg bg-dark-blue hover:bg-dark-purple text-white text-xs font-semibold transition"
-                                                >
-                                                    Manage
-                                                </Link>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    )}
+                        )}
+                    </div>
                 </div>
             </div>
         </AuthenticatedLayout>

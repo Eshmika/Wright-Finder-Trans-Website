@@ -58,6 +58,12 @@ const emptyDriver = (): InitialDriverDraft => ({
     payment_frequency: "Weekly",
 });
 
+const INPUT_BASE =
+    "h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-dark-blue focus:outline-none focus:ring-2 focus:ring-dark-blue/15 transition";
+
+const LABEL_BASE =
+    "block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5";
+
 export default function BusinessRegistration({
     documentTypes,
     requiredDocuments,
@@ -103,6 +109,16 @@ export default function BusinessRegistration({
         drivers: [],
     });
 
+    const formatPhone = (raw: string): string => {
+        const digits = raw.replace(/\D/g, "").slice(0, 10);
+        if (digits.length <= 3) return digits;
+        if (digits.length <= 6) return `(${digits.slice(0, 3)}) ${digits.slice(3)}`;
+        return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+    };
+
+    const phoneDigits = data.phone.replace(/\D/g, "");
+    const isPhoneValid = phoneDigits.length === 10;
+
     const checkUsdotDuplicate = async (val: string) => {
         const trimmed = val.trim();
         if (!trimmed) {
@@ -116,19 +132,9 @@ export default function BusinessRegistration({
             const json = await res.json();
             setUsdotDuplicate(json);
         } catch {
-            // ignore network hiccup
+            // ignore
         }
     };
-
-    const formatPhone = (raw: string): string => {
-        const digits = raw.replace(/\D/g, "").slice(0, 10);
-        if (digits.length <= 3) return digits;
-        if (digits.length <= 6) return `(${digits.slice(0, 3)}) ${digits.slice(3)}`;
-        return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
-    };
-
-    const phoneDigits = data.phone.replace(/\D/g, "");
-    const isPhoneValid = phoneDigits.length === 10;
 
     const canProceedStep1 =
         data.legal_name.trim() !== "" &&
@@ -149,26 +155,14 @@ export default function BusinessRegistration({
         });
     };
 
-    const addDriverRow = () => {
-        setData("drivers", [...data.drivers, emptyDriver()]);
-    };
-
-    const removeDriverRow = (index: number) => {
-        setData(
-            "drivers",
-            data.drivers.filter((_, i) => i !== index),
-        );
-    };
-
-    const updateDriverRow = (
-        index: number,
-        patch: Partial<InitialDriverDraft>,
-    ) => {
+    const addDriverRow = () => setData("drivers", [...data.drivers, emptyDriver()]);
+    const removeDriverRow = (index: number) =>
+        setData("drivers", data.drivers.filter((_, i) => i !== index));
+    const updateDriverRow = (index: number, patch: Partial<InitialDriverDraft>) => {
         const next = [...data.drivers];
         next[index] = { ...next[index], ...patch };
         setData("drivers", next);
     };
-
     const toggleDriverEndorsement = (index: number, code: string) => {
         const current = data.drivers[index].endorsements;
         const next = current.includes(code)
@@ -179,15 +173,13 @@ export default function BusinessRegistration({
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
-        post(route("admin.registration.business.store"), {
-            forceFormData: true,
-        });
+        post(route("admin.registration.business.store"), { forceFormData: true });
     };
 
-    const stepLabels = [
-        { num: 1, label: "Business Info" },
+    const steps = [
+        { num: 1, label: "Business Information" },
         { num: 2, label: "Business Documents" },
-        { num: 3, label: "Drivers (Optional)" },
+        { num: 3, label: "Initial Drivers" },
         { num: 4, label: "Review & Submit" },
     ];
 
@@ -200,20 +192,20 @@ export default function BusinessRegistration({
             header={
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 w-full">
                     <div>
-                        <h2 className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
+                        <h2 className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2.5">
                             <span>Register a Trucking Business</span>
-                            <span className="text-xs bg-vivid-red text-white font-bold px-2.5 py-0.5 rounded-full">
+                            <span className="text-[11px] bg-vivid-red text-white font-bold px-2.5 py-0.5 rounded-full">
                                 Step {step} of 4
                             </span>
                         </h2>
                         <p className="text-xs text-slate-500 mt-0.5">
-                            Create a unique company profile with USDOT/MC compliance documents. Vehicles and more drivers can be added anytime later.
+                            Create a unique company profile with compliance documents. Vehicles and drivers can be added anytime later.
                         </p>
                     </div>
 
                     <Link
                         href={route("admin.registration.index")}
-                        className="px-4 py-2 rounded-xl border border-gray-300 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 transition self-start sm:self-auto"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 transition self-start sm:self-auto"
                     >
                         &larr; Registration Types
                     </Link>
@@ -222,51 +214,60 @@ export default function BusinessRegistration({
         >
             <Head title="Register a Trucking Business - Wright Finder Trans" />
 
-            <form onSubmit={submit} className="space-y-6">
-                {/* Stepper Bar */}
-                <div className="bg-white border border-gray-200 rounded-2xl p-4 shadow-sm">
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                        {stepLabels.map((s) => {
+            <form onSubmit={submit} className="max-w-5xl mx-auto space-y-6">
+                {/* Connected Visual Stepper */}
+                <div className="bg-white border border-slate-200/80 rounded-2xl px-6 py-5 shadow-sm">
+                    <div className="flex items-center justify-between">
+                        {steps.map((s, idx) => {
                             const done = step > s.num;
                             const active = step === s.num;
                             return (
-                                <button
-                                    key={s.num}
-                                    type="button"
-                                    onClick={() => {
-                                        if (s.num < step || (s.num === 2 && canProceedStep1)) {
-                                            setStep(s.num as 1 | 2 | 3 | 4);
-                                        }
-                                    }}
-                                    className={`flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition ${
-                                        active
-                                            ? "bg-vivid-red text-white border-vivid-red shadow-md shadow-vivid-red/20"
-                                            : done
-                                              ? "bg-dark-blue/5 border-dark-blue/20 text-dark-blue"
-                                              : "bg-slate-50 border-gray-200 text-slate-400"
-                                    }`}
-                                >
-                                    <span
-                                        className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-black shrink-0 ${
-                                            active
-                                                ? "bg-white text-vivid-red"
-                                                : done
-                                                  ? "bg-dark-blue text-white"
-                                                  : "bg-slate-200 text-slate-500"
-                                        }`}
+                                <div key={s.num} className="flex items-center flex-1 last:flex-none">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            if (s.num < step || (s.num === 2 && canProceedStep1)) {
+                                                setStep(s.num as 1 | 2 | 3 | 4);
+                                            }
+                                        }}
+                                        className="flex flex-col items-center gap-1.5 group"
                                     >
-                                        {done ? "✓" : s.num}
-                                    </span>
-                                    <span className="text-xs font-bold truncate">
-                                        {s.label}
-                                    </span>
-                                </button>
+                                        <span
+                                            className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-black transition-all ${
+                                                active
+                                                    ? "bg-vivid-red text-white ring-4 ring-vivid-red/20"
+                                                    : done
+                                                      ? "bg-dark-blue text-white"
+                                                      : "bg-slate-100 text-slate-400 border border-slate-200"
+                                            }`}
+                                        >
+                                            {done ? "✓" : s.num}
+                                        </span>
+                                        <span
+                                            className={`text-[11px] font-bold hidden sm:block whitespace-nowrap ${
+                                                active
+                                                    ? "text-vivid-red"
+                                                    : done
+                                                      ? "text-dark-blue"
+                                                      : "text-slate-400"
+                                            }`}
+                                        >
+                                            {s.label}
+                                        </span>
+                                    </button>
+                                    {idx < steps.length - 1 && (
+                                        <div
+                                            className={`flex-1 h-0.5 mx-3 rounded-full transition-colors ${
+                                                step > s.num ? "bg-dark-blue" : "bg-slate-200"
+                                            }`}
+                                        />
+                                    )}
+                                </div>
                             );
                         })}
                     </div>
                 </div>
 
-                {/* Validation Banner if server returns errors */}
                 {Object.keys(errors).length > 0 && (
                     <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 text-xs text-rose-800 space-y-1">
                         <div className="font-bold">Please fix the following before submitting:</div>
@@ -278,370 +279,368 @@ export default function BusinessRegistration({
 
                 {/* STEP 1: BUSINESS INFORMATION */}
                 {step === 1 && (
-                    <div className="bg-white border border-gray-200 rounded-3xl p-6 sm:p-8 shadow-sm space-y-6">
-                        <div className="pb-4 border-b border-gray-100">
-                            <h3 className="text-base font-extrabold text-slate-900">
-                                Business Information
-                            </h3>
-                            <p className="text-xs text-slate-500 mt-0.5">
-                                Saved as one unique company profile with a unique Company ID. Duplicate USDOT numbers are automatically prevented.
-                            </p>
+                    <div className="bg-white border border-slate-200/80 rounded-3xl shadow-sm overflow-hidden">
+                        <div className="bg-dark-blue px-6 py-4 flex items-center justify-between">
+                            <div>
+                                <h3 className="text-sm font-bold text-white">Business Information</h3>
+                                <p className="text-[11px] text-white/75">
+                                    Saved as one unique company profile. Duplicate USDOT numbers are automatically prevented.
+                                </p>
+                            </div>
+                            <span className="text-[11px] font-bold px-3 py-1 rounded-full bg-white/15 text-white">
+                                Step 1 of 4
+                            </span>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                            <div>
-                                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-                                    Legal Business Name <span className="text-vivid-red">*</span>
-                                </label>
-                                <input
-                                    type="text"
-                                    required
-                                    value={data.legal_name}
-                                    onChange={(e) => setData("legal_name", e.target.value)}
-                                    placeholder="e.g. Wright Finder Trans LLC"
-                                    className="w-full bg-white border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 focus:border-purple focus:ring-2 focus:ring-purple/20"
-                                />
-                                <InputError message={errors.legal_name} className="mt-1" />
-                            </div>
+                        <div className="p-6 sm:p-8 space-y-6">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5 items-start">
+                                <div>
+                                    <label className={LABEL_BASE}>
+                                        Legal Business Name <span className="text-vivid-red">*</span>
+                                    </label>
+                                    <input
+                                        type="text"
+                                        required
+                                        value={data.legal_name}
+                                        onChange={(e) => setData("legal_name", e.target.value)}
+                                        placeholder="e.g. Wright Finder Trans LLC"
+                                        className={INPUT_BASE}
+                                    />
+                                    <InputError message={errors.legal_name} className="mt-1" />
+                                </div>
 
-                            <div>
-                                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-                                    DBA Name (Optional)
-                                </label>
-                                <input
-                                    type="text"
-                                    value={data.dba_name}
-                                    onChange={(e) => setData("dba_name", e.target.value)}
-                                    placeholder="Doing Business As (optional)"
-                                    className="w-full bg-white border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 focus:border-purple focus:ring-2 focus:ring-purple/20"
-                                />
-                            </div>
+                                <div>
+                                    <label className={LABEL_BASE}>DBA Name (Optional)</label>
+                                    <input
+                                        type="text"
+                                        value={data.dba_name}
+                                        onChange={(e) => setData("dba_name", e.target.value)}
+                                        placeholder="Doing Business As (optional)"
+                                        className={INPUT_BASE}
+                                    />
+                                </div>
 
-                            <div>
-                                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-                                    Business Email <span className="text-vivid-red">*</span>
-                                </label>
-                                <input
-                                    type="email"
-                                    required
-                                    value={data.email}
-                                    onChange={(e) => {
-                                        setData("email", e.target.value);
-                                        if (!data.owner_link_email) {
-                                            setData("owner_link_email", e.target.value);
-                                        }
-                                    }}
-                                    placeholder="dispatch@company.com"
-                                    className="w-full bg-white border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 focus:border-purple focus:ring-2 focus:ring-purple/20"
-                                />
-                                <InputError message={errors.email} className="mt-1" />
-                            </div>
+                                <div>
+                                    <label className={LABEL_BASE}>
+                                        Business Email <span className="text-vivid-red">*</span>
+                                    </label>
+                                    <input
+                                        type="email"
+                                        required
+                                        value={data.email}
+                                        onChange={(e) => {
+                                            setData("email", e.target.value);
+                                            if (!data.owner_link_email) {
+                                                setData("owner_link_email", e.target.value);
+                                            }
+                                        }}
+                                        placeholder="dispatch@company.com"
+                                        className={INPUT_BASE}
+                                    />
+                                    <InputError message={errors.email} className="mt-1" />
+                                </div>
 
-                            <div>
-                                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-                                    Business Phone <span className="text-vivid-red">*</span>
-                                </label>
-                                <input
-                                    type="tel"
-                                    inputMode="numeric"
-                                    required
-                                    maxLength={14}
-                                    value={data.phone}
-                                    onChange={(e) => setData("phone", formatPhone(e.target.value))}
-                                    placeholder="(555) 123-4567"
-                                    className={`w-full bg-white border rounded-xl px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 transition ${
-                                        data.phone.length === 0
-                                            ? "border-gray-300 focus:border-purple focus:ring-purple/20"
-                                            : isPhoneValid
-                                              ? "border-emerald-500 focus:border-emerald-500 focus:ring-emerald-500/20"
-                                              : "border-vivid-red focus:border-vivid-red focus:ring-vivid-red/20"
-                                    }`}
-                                />
-                                {data.phone.length > 0 && (
-                                    <p
-                                        className={`mt-1 text-[11px] font-semibold ${
-                                            isPhoneValid ? "text-emerald-600" : "text-vivid-red"
+                                <div>
+                                    <label className={LABEL_BASE}>
+                                        Business Phone <span className="text-vivid-red">*</span>
+                                    </label>
+                                    <input
+                                        type="tel"
+                                        inputMode="numeric"
+                                        required
+                                        maxLength={14}
+                                        value={data.phone}
+                                        onChange={(e) => setData("phone", formatPhone(e.target.value))}
+                                        placeholder="(555) 123-4567"
+                                        className={`h-11 w-full rounded-xl border bg-white px-3.5 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 transition ${
+                                            data.phone.length === 0
+                                                ? "border-slate-300 focus:border-dark-blue focus:ring-dark-blue/15"
+                                                : isPhoneValid
+                                                  ? "border-emerald-500 focus:border-emerald-500 focus:ring-emerald-500/20"
+                                                  : "border-vivid-red focus:border-vivid-red focus:ring-vivid-red/20"
                                         }`}
-                                    >
-                                        {isPhoneValid
-                                            ? "✓ Valid 10-digit phone number"
-                                            : `${phoneDigits.length}/10 digits — enter a valid 10-digit U.S. phone number`}
-                                    </p>
-                                )}
-                                <InputError message={errors.phone} className="mt-1" />
-                            </div>
+                                    />
+                                    {data.phone.length > 0 && (
+                                        <p className={`mt-1 text-[11px] font-semibold ${isPhoneValid ? "text-emerald-600" : "text-vivid-red"}`}>
+                                            {isPhoneValid
+                                                ? "✓ Valid 10-digit phone number"
+                                                : `${phoneDigits.length}/10 digits — enter a valid 10-digit U.S. phone number`}
+                                        </p>
+                                    )}
+                                    <InputError message={errors.phone} className="mt-1" />
+                                </div>
 
-                            <div className="sm:col-span-2">
-                                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-                                    Business Address <span className="text-vivid-red">*</span>
-                                </label>
-                                <textarea
-                                    rows={2}
-                                    required
-                                    value={data.address}
-                                    onChange={(e) => setData("address", e.target.value)}
-                                    placeholder="Street address, City, State, ZIP"
-                                    className="w-full bg-white border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 focus:border-purple focus:ring-2 focus:ring-purple/20"
-                                />
-                                <InputError message={errors.address} className="mt-1" />
-                            </div>
+                                <div className="md:col-span-2">
+                                    <label className={LABEL_BASE}>
+                                        Business Address <span className="text-vivid-red">*</span>
+                                    </label>
+                                    <input
+                                        type="text"
+                                        required
+                                        value={data.address}
+                                        onChange={(e) => setData("address", e.target.value)}
+                                        placeholder="Street address, City, State, ZIP"
+                                        className={INPUT_BASE}
+                                    />
+                                    <InputError message={errors.address} className="mt-1" />
+                                </div>
 
-                            <div>
-                                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-                                    Owner&apos;s Full Name <span className="text-vivid-red">*</span>
-                                </label>
-                                <input
-                                    type="text"
-                                    required
-                                    value={data.owner_full_name}
-                                    onChange={(e) => setData("owner_full_name", e.target.value)}
-                                    placeholder="Owner full legal name"
-                                    className="w-full bg-white border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 focus:border-purple focus:ring-2 focus:ring-purple/20"
-                                />
-                                <InputError message={errors.owner_full_name} className="mt-1" />
-                            </div>
+                                <div>
+                                    <label className={LABEL_BASE}>
+                                        Owner&apos;s Full Name <span className="text-vivid-red">*</span>
+                                    </label>
+                                    <input
+                                        type="text"
+                                        required
+                                        value={data.owner_full_name}
+                                        onChange={(e) => setData("owner_full_name", e.target.value)}
+                                        placeholder="Owner full legal name"
+                                        className={INPUT_BASE}
+                                    />
+                                    <InputError message={errors.owner_full_name} className="mt-1" />
+                                </div>
 
-                            <div>
-                                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-                                    USDOT Number <span className="text-vivid-red">*</span>
-                                </label>
-                                <input
-                                    type="text"
-                                    required
-                                    value={data.usdot_number}
-                                    onChange={(e) => setData("usdot_number", e.target.value)}
-                                    onBlur={(e) => checkUsdotDuplicate(e.target.value)}
-                                    placeholder="e.g. 4409707"
-                                    className="w-full bg-white border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 focus:border-purple focus:ring-2 focus:ring-purple/20"
-                                />
-                                {usdotDuplicate?.exists && usdotDuplicate.company && (
-                                    <div className="mt-1.5 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700">
-                                        Duplicate USDOT detected! Already registered to{" "}
-                                        <Link
-                                            href={route("admin.companies.show", usdotDuplicate.company.id)}
-                                            className="font-bold underline"
-                                        >
-                                            {usdotDuplicate.company.legal_name} ({usdotDuplicate.company.company_uid})
-                                        </Link>
-                                        .
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <label className={LABEL_BASE}>
+                                            USDOT Number <span className="text-vivid-red">*</span>
+                                        </label>
+                                        <input
+                                            type="text"
+                                            required
+                                            value={data.usdot_number}
+                                            onChange={(e) => setData("usdot_number", e.target.value)}
+                                            onBlur={(e) => checkUsdotDuplicate(e.target.value)}
+                                            placeholder="e.g. 4409707"
+                                            className={INPUT_BASE}
+                                        />
+                                        <InputError message={errors.usdot_number} className="mt-1" />
                                     </div>
-                                )}
-                                <InputError message={errors.usdot_number} className="mt-1" />
+                                    <div>
+                                        <label className={LABEL_BASE}>MC Number (Optional)</label>
+                                        <input
+                                            type="text"
+                                            value={data.mc_number}
+                                            onChange={(e) => setData("mc_number", e.target.value)}
+                                            placeholder="e.g. 1822739"
+                                            className={INPUT_BASE}
+                                        />
+                                    </div>
+                                </div>
                             </div>
 
-                            <div>
-                                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-                                    MC Number (Optional)
-                                </label>
-                                <input
-                                    type="text"
-                                    value={data.mc_number}
-                                    onChange={(e) => setData("mc_number", e.target.value)}
-                                    placeholder="e.g. 1822739"
-                                    className="w-full bg-white border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 focus:border-purple focus:ring-2 focus:ring-purple/20"
-                                />
-                            </div>
-                        </div>
+                            {usdotDuplicate?.exists && usdotDuplicate.company && (
+                                <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-700">
+                                    <strong>Duplicate USDOT Detected:</strong> Already registered to{" "}
+                                    <Link
+                                        href={route("admin.companies.show", usdotDuplicate.company.id)}
+                                        className="font-bold underline"
+                                    >
+                                        {usdotDuplicate.company.legal_name} ({usdotDuplicate.company.company_uid})
+                                    </Link>
+                                    .
+                                </div>
+                            )}
 
-                        <div className="pt-4 border-t border-gray-100 flex justify-between">
-                            <Link
-                                href={route("admin.registration.index")}
-                                className="px-5 py-2.5 rounded-xl border border-gray-300 text-xs font-bold text-slate-700 hover:bg-slate-50"
-                            >
-                                &larr; Back
-                            </Link>
-                            <button
-                                type="button"
-                                disabled={!canProceedStep1}
-                                onClick={() => setStep(2)}
-                                className="px-6 py-2.5 rounded-xl bg-dark-blue hover:bg-dark-purple text-white text-xs font-bold transition disabled:opacity-40 border-b-2 border-vivid-red"
-                            >
-                                Continue to Business Documents &rarr;
-                            </button>
+                            <div className="pt-5 border-t border-slate-100 flex items-center justify-between">
+                                <Link
+                                    href={route("admin.registration.index")}
+                                    className="px-5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50 transition"
+                                >
+                                    &larr; Back
+                                </Link>
+                                <button
+                                    type="button"
+                                    disabled={!canProceedStep1}
+                                    onClick={() => setStep(2)}
+                                    className="px-7 py-2.5 rounded-xl bg-dark-blue hover:bg-dark-purple text-white text-xs font-bold transition disabled:opacity-40 border-b-[3px] border-vivid-red"
+                                >
+                                    Continue to Documents &rarr;
+                                </button>
+                            </div>
                         </div>
                     </div>
                 )}
 
                 {/* STEP 2: BUSINESS DOCUMENTS */}
                 {step === 2 && (
-                    <div className="bg-white border border-gray-200 rounded-3xl p-6 sm:p-8 shadow-sm space-y-6">
-                        <div className="pb-4 border-b border-gray-100">
-                            <h3 className="text-base font-extrabold text-slate-900">
-                                Business Documents
-                            </h3>
-                            <p className="text-xs text-slate-500 mt-0.5">
-                                Upload documents to Google Drive now or send a secure upload link to the business owner. Missing documents will not block submission.
-                            </p>
+                    <div className="bg-white border border-slate-200/80 rounded-3xl shadow-sm overflow-hidden">
+                        <div className="bg-dark-blue px-6 py-4 flex items-center justify-between">
+                            <div>
+                                <h3 className="text-sm font-bold text-white">Business Documents</h3>
+                                <p className="text-[11px] text-white/75">
+                                    Upload files directly to Google Drive or send a secure upload link to the business owner.
+                                </p>
+                            </div>
+                            <span className="text-[11px] font-bold px-3 py-1 rounded-full bg-white/15 text-white">
+                                Step 2 of 4
+                            </span>
                         </div>
 
-                        <div className="space-y-3">
-                            {Object.entries(documentTypes).map(([key, label]) => {
-                                const isReq = requiredDocuments.includes(key);
-                                const doc = data.documents[key];
-                                const uploaded = Boolean(doc?.file);
-                                return (
-                                    <div
-                                        key={key}
-                                        className="border border-gray-200 rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:border-slate-300 transition"
-                                    >
-                                        <div className="min-w-0">
-                                            <div className="flex items-center gap-2">
-                                                <span className="text-sm font-bold text-slate-900">
-                                                    {label}
-                                                </span>
-                                                {isReq ? (
-                                                    <span className="text-[10px] font-bold text-vivid-red uppercase">Required</span>
-                                                ) : (
-                                                    <span className="text-[10px] font-semibold text-slate-400 uppercase">Optional</span>
-                                                )}
-                                            </div>
-                                            <p className="text-xs text-slate-500 mt-0.5">
-                                                {uploaded
-                                                    ? `Selected: ${doc.file?.name}`
-                                                    : "PDF, JPG, or PNG up to 10 MB"}
-                                            </p>
+                        <div className="p-6 sm:p-8 space-y-6">
+                            <div className="overflow-x-auto border border-slate-200 rounded-2xl">
+                                <table className="w-full text-left text-xs">
+                                    <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                                        <tr>
+                                            <th className="py-3 px-4">Document Type</th>
+                                            <th className="py-3 px-4">Selected File</th>
+                                            <th className="py-3 px-4">Expiration Date</th>
+                                            <th className="py-3 px-4">Status</th>
+                                            <th className="py-3 px-4 text-right">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                        {Object.entries(documentTypes).map(([key, label]) => {
+                                            const isReq = requiredDocuments.includes(key);
+                                            const doc = data.documents[key];
+                                            const uploaded = Boolean(doc?.file);
+                                            return (
+                                                <tr key={key} className="hover:bg-slate-50/50">
+                                                    <td className="py-3.5 px-4">
+                                                        <div className="font-bold text-slate-900">
+                                                            {label}{" "}
+                                                            {isReq && <span className="text-vivid-red">*</span>}
+                                                        </div>
+                                                        <div className="text-[10px] text-slate-400">
+                                                            {isReq ? "Required" : "Optional if applicable"}
+                                                        </div>
+                                                    </td>
+                                                    <td className="py-3.5 px-4 text-slate-600 max-w-[200px] truncate">
+                                                        {uploaded ? doc.file?.name : "—"}
+                                                    </td>
+                                                    <td className="py-3.5 px-4">
+                                                        <input
+                                                            type="date"
+                                                            value={doc?.expires_at || ""}
+                                                            onChange={(e) =>
+                                                                updateDoc(key, { expires_at: e.target.value })
+                                                            }
+                                                            className="h-9 rounded-lg border border-slate-300 px-2.5 text-xs text-slate-700"
+                                                        />
+                                                    </td>
+                                                    <td className="py-3.5 px-4 whitespace-nowrap">
+                                                        <span
+                                                            className={`inline-flex px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                                                                uploaded
+                                                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                                    : "bg-rose-50 text-vivid-red border-rose-200"
+                                                            }`}
+                                                        >
+                                                            {uploaded ? "Uploaded" : "Missing"}
+                                                        </span>
+                                                    </td>
+                                                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                                                        <label className="cursor-pointer inline-flex items-center px-3.5 py-1.5 rounded-lg border border-dark-blue text-dark-blue hover:bg-dark-blue hover:text-white text-xs font-bold transition">
+                                                            <span>{uploaded ? "Replace" : "Upload File"}</span>
+                                                            <input
+                                                                type="file"
+                                                                accept=".pdf,.jpg,.jpeg,.png,.webp"
+                                                                className="hidden"
+                                                                onChange={(e) =>
+                                                                    updateDoc(key, {
+                                                                        file: e.target.files?.[0] || null,
+                                                                    })
+                                                                }
+                                                            />
+                                                        </label>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            {/* Send Upload Link to Owner */}
+                            <div className="rounded-2xl border border-blue-200 bg-blue-50/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                <label className="flex items-start gap-3 cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={data.send_owner_upload_link}
+                                        onChange={(e) =>
+                                            setData("send_owner_upload_link", e.target.checked)
+                                        }
+                                        className="mt-0.5 rounded border-slate-300 text-vivid-red focus:ring-vivid-red"
+                                    />
+                                    <div>
+                                        <div className="text-xs font-bold text-slate-900">
+                                            Send Secure Upload Link to Business Owner
                                         </div>
-
-                                        <div className="flex flex-wrap items-center gap-3">
-                                            <div>
-                                                <label className="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">
-                                                    Expiration (Opt.)
-                                                </label>
-                                                <input
-                                                    type="date"
-                                                    value={doc?.expires_at || ""}
-                                                    onChange={(e) =>
-                                                        updateDoc(key, { expires_at: e.target.value })
-                                                    }
-                                                    className="rounded-xl border border-gray-300 px-2.5 py-1.5 text-xs text-slate-700"
-                                                />
-                                            </div>
-
-                                            <label className="cursor-pointer inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-dark-blue text-dark-blue hover:bg-dark-blue hover:text-white text-xs font-bold transition mt-3.5">
-                                                <span>{uploaded ? "Change File" : "Upload File"}</span>
-                                                <input
-                                                    type="file"
-                                                    accept=".pdf,.jpg,.jpeg,.png,.webp"
-                                                    className="hidden"
-                                                    onChange={(e) =>
-                                                        updateDoc(key, {
-                                                            file: e.target.files?.[0] || null,
-                                                        })
-                                                    }
-                                                />
-                                            </label>
-
-                                            <span
-                                                className={`px-3 py-1.5 rounded-full text-[11px] font-bold border mt-3.5 ${
-                                                    uploaded
-                                                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                                        : "bg-rose-50 text-vivid-red border-rose-200"
-                                                }`}
-                                            >
-                                                {uploaded ? "Uploaded" : "Missing"}
-                                            </span>
-                                        </div>
+                                        <p className="text-[11px] text-slate-600 mt-0.5">
+                                            Let the owner upload missing documents themselves after submission.
+                                        </p>
                                     </div>
-                                );
-                            })}
-                        </div>
+                                </label>
 
-                        {/* Send Upload Link to Owner Option */}
-                        <div className="rounded-2xl border border-blue-200 bg-blue-50/60 p-4 space-y-3">
-                            <label className="flex items-start gap-3 cursor-pointer">
-                                <input
-                                    type="checkbox"
-                                    checked={data.send_owner_upload_link}
-                                    onChange={(e) =>
-                                        setData("send_owner_upload_link", e.target.checked)
-                                    }
-                                    className="mt-0.5 rounded border-gray-300 text-vivid-red focus:ring-vivid-red"
-                                />
-                                <div>
-                                    <div className="text-xs font-bold text-slate-900">
-                                        Send Secure Upload Link to Business Owner
-                                    </div>
-                                    <p className="text-[11px] text-slate-600 mt-0.5">
-                                        Generates a secure upload link upon submission so the owner can upload any missing or updated documents directly into this company profile.
-                                    </p>
-                                </div>
-                            </label>
-
-                            {data.send_owner_upload_link && (
-                                <div className="pl-7 max-w-md">
-                                    <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">
-                                        Owner Email Address
-                                    </label>
+                                {data.send_owner_upload_link && (
                                     <input
                                         type="email"
                                         value={data.owner_link_email || data.email}
                                         onChange={(e) => setData("owner_link_email", e.target.value)}
                                         placeholder="owner@company.com"
-                                        className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
+                                        className="h-10 w-full sm:w-64 rounded-xl border border-slate-300 bg-white px-3 text-xs text-slate-800"
                                     />
-                                </div>
-                            )}
-                        </div>
+                                )}
+                            </div>
 
-                        <div className="rounded-xl bg-slate-50 border border-slate-200 px-4 py-3 text-xs text-slate-600">
-                            <strong>Note:</strong>{" "}
-                            {missingRequiredCount > 0
-                                ? `${missingRequiredCount} required document(s) are currently missing. You can still submit — the company registration will be marked "Pending Documents".`
-                                : 'All required documents are attached! Registration will be marked "Pending Review" for admin approval.'}
-                        </div>
+                            <div className="rounded-xl bg-slate-50 border border-slate-200 px-4 py-3 text-xs text-slate-600">
+                                <strong>Submission Policy:</strong>{" "}
+                                {missingRequiredCount > 0
+                                    ? `${missingRequiredCount} required document(s) missing — submission is still allowed and will be marked "Pending Documents".`
+                                    : 'All required documents are ready — registration will be marked "Pending Review".'}
+                            </div>
 
-                        <div className="pt-4 border-t border-gray-100 flex justify-between">
-                            <button
-                                type="button"
-                                onClick={() => setStep(1)}
-                                className="px-5 py-2.5 rounded-xl border border-gray-300 text-xs font-bold text-slate-700 hover:bg-slate-50"
-                            >
-                                &larr; Back
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setStep(3)}
-                                className="px-6 py-2.5 rounded-xl bg-dark-blue hover:bg-dark-purple text-white text-xs font-bold transition border-b-2 border-vivid-red"
-                            >
-                                Continue to Drivers &rarr;
-                            </button>
+                            <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
+                                <button
+                                    type="button"
+                                    onClick={() => setStep(1)}
+                                    className="px-5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                                >
+                                    &larr; Back
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setStep(3)}
+                                    className="px-7 py-2.5 rounded-xl bg-dark-blue hover:bg-dark-purple text-white text-xs font-bold transition border-b-[3px] border-vivid-red"
+                                >
+                                    Continue to Drivers &rarr;
+                                </button>
+                            </div>
                         </div>
                     </div>
                 )}
 
-                {/* STEP 3: OPTIONAL MULTIPLE DRIVERS */}
+                {/* STEP 3: OPTIONAL INITIAL DRIVERS */}
                 {step === 3 && (
-                    <div className="bg-white border border-gray-200 rounded-3xl p-6 sm:p-8 shadow-sm space-y-6">
-                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-gray-100">
+                    <div className="bg-white border border-slate-200/80 rounded-3xl shadow-sm overflow-hidden">
+                        <div className="bg-dark-blue px-6 py-4 flex items-center justify-between">
                             <div>
-                                <h3 className="text-base font-extrabold text-slate-900">
-                                    Driver Registration (Optional)
-                                </h3>
-                                <p className="text-xs text-slate-500 mt-0.5">
-                                    Register one or more drivers under {data.legal_name || "this company"} now, or skip and add drivers anytime later without repeating company registration.
+                                <h3 className="text-sm font-bold text-white">Driver Registration (Optional)</h3>
+                                <p className="text-[11px] text-white/75">
+                                    Add one or multiple drivers now, or skip and add them later without repeating company registration.
                                 </p>
                             </div>
                             <button
                                 type="button"
                                 onClick={addDriverRow}
-                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-dark-purple hover:bg-purple text-white text-xs font-bold transition self-start sm:self-auto"
+                                className="px-4 py-1.5 rounded-xl bg-vivid-red hover:bg-red-600 text-white text-xs font-bold transition"
                             >
                                 + Add Driver
                             </button>
                         </div>
 
-                        {data.drivers.length === 0 ? (
-                            <div className="rounded-2xl border-2 border-dashed border-gray-200 p-8 text-center">
-                                <p className="text-sm font-bold text-slate-700">No drivers added yet</p>
-                                <p className="text-xs text-slate-500 mt-1">
-                                    Click <strong>+ Add Driver</strong> to register drivers now, or continue directly to Review &amp; Submit.
-                                </p>
-                            </div>
-                        ) : (
-                            <div className="space-y-5">
-                                {data.drivers.map((drv, idx) => (
-                                    <div key={idx} className="border border-gray-200 rounded-2xl p-5 bg-slate-50/50 space-y-4">
-                                        <div className="flex items-center justify-between pb-3 border-b border-gray-200">
+                        <div className="p-6 sm:p-8 space-y-5">
+                            {data.drivers.length === 0 ? (
+                                <div className="rounded-2xl border-2 border-dashed border-slate-200 py-10 px-6 text-center">
+                                    <p className="text-sm font-bold text-slate-700">No initial drivers added</p>
+                                    <p className="text-xs text-slate-500 mt-1">
+                                        Click <strong>+ Add Driver</strong> above if you want to register drivers now, or continue straight to Review &amp; Submit.
+                                    </p>
+                                </div>
+                            ) : (
+                                data.drivers.map((drv, idx) => (
+                                    <div key={idx} className="border border-slate-200 rounded-2xl p-5 bg-slate-50/60 space-y-4">
+                                        <div className="flex items-center justify-between pb-3 border-b border-slate-200">
                                             <span className="text-xs font-extrabold uppercase tracking-wider text-dark-blue">
                                                 Driver #{idx + 1}
                                             </span>
@@ -650,33 +649,21 @@ export default function BusinessRegistration({
                                                 onClick={() => removeDriverRow(idx)}
                                                 className="text-xs font-bold text-vivid-red hover:underline"
                                             >
-                                                Remove
+                                                Remove Driver
                                             </button>
                                         </div>
 
-                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-start">
                                             <div>
-                                                <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Full Legal Name *</label>
-                                                <input
-                                                    type="text"
-                                                    required
-                                                    value={drv.full_legal_name}
-                                                    onChange={(e) => updateDriverRow(idx, { full_legal_name: e.target.value })}
-                                                    className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
-                                                />
+                                                <label className={LABEL_BASE}>Full Legal Name *</label>
+                                                <input type="text" required value={drv.full_legal_name} onChange={(e) => updateDriverRow(idx, { full_legal_name: e.target.value })} className={INPUT_BASE} />
                                             </div>
                                             <div>
-                                                <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Date of Birth *</label>
-                                                <input
-                                                    type="date"
-                                                    required
-                                                    value={drv.date_of_birth}
-                                                    onChange={(e) => updateDriverRow(idx, { date_of_birth: e.target.value })}
-                                                    className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
-                                                />
+                                                <label className={LABEL_BASE}>Date of Birth *</label>
+                                                <input type="date" required value={drv.date_of_birth} onChange={(e) => updateDriverRow(idx, { date_of_birth: e.target.value })} className={INPUT_BASE} />
                                             </div>
                                             <div>
-                                                <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Phone *</label>
+                                                <label className={LABEL_BASE}>Phone *</label>
                                                 <input
                                                     type="tel"
                                                     inputMode="numeric"
@@ -685,66 +672,49 @@ export default function BusinessRegistration({
                                                     placeholder="(555) 123-4567"
                                                     value={drv.phone}
                                                     onChange={(e) => updateDriverRow(idx, { phone: formatPhone(e.target.value) })}
-                                                    className={`w-full rounded-xl border bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 ${
+                                                    className={`h-11 w-full rounded-xl border bg-white px-3.5 text-sm text-slate-800 focus:outline-none focus:ring-2 ${
                                                         drv.phone.length === 0
-                                                            ? "border-gray-300"
+                                                            ? "border-slate-300"
                                                             : drv.phone.replace(/\D/g, "").length === 10
                                                               ? "border-emerald-500 focus:ring-emerald-500/20"
                                                               : "border-vivid-red focus:ring-vivid-red/20"
                                                     }`}
                                                 />
                                                 {drv.phone.length > 0 && (
-                                                    <p className={`mt-0.5 text-[10px] font-semibold ${drv.phone.replace(/\D/g, "").length === 10 ? "text-emerald-600" : "text-vivid-red"}`}>
-                                                        {drv.phone.replace(/\D/g, "").length === 10
-                                                            ? "✓ Valid 10-digit phone"
-                                                            : `${drv.phone.replace(/\D/g, "").length}/10 digits`}
+                                                    <p className={`mt-1 text-[10px] font-semibold ${drv.phone.replace(/\D/g, "").length === 10 ? "text-emerald-600" : "text-vivid-red"}`}>
+                                                        {drv.phone.replace(/\D/g, "").length === 10 ? "✓ Valid 10-digit phone" : `${drv.phone.replace(/\D/g, "").length}/10 digits`}
                                                     </p>
                                                 )}
                                             </div>
                                             <div>
-                                                <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Email *</label>
-                                                <input
-                                                    type="email"
-                                                    required
-                                                    value={drv.email}
-                                                    onChange={(e) => updateDriverRow(idx, { email: e.target.value })}
-                                                    className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
-                                                />
+                                                <label className={LABEL_BASE}>Email *</label>
+                                                <input type="email" required value={drv.email} onChange={(e) => updateDriverRow(idx, { email: e.target.value })} className={INPUT_BASE} />
                                             </div>
                                             <div className="sm:col-span-2">
-                                                <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Home Address *</label>
-                                                <input
-                                                    type="text"
-                                                    required
-                                                    value={drv.address}
-                                                    onChange={(e) => updateDriverRow(idx, { address: e.target.value })}
-                                                    className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
-                                                />
+                                                <label className={LABEL_BASE}>Home Address *</label>
+                                                <input type="text" required value={drv.address} onChange={(e) => updateDriverRow(idx, { address: e.target.value })} className={INPUT_BASE} />
                                             </div>
                                             <div>
-                                                <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">License Category *</label>
+                                                <label className={LABEL_BASE}>License Category *</label>
                                                 <select
                                                     value={drv.license_category}
                                                     onChange={(e) => {
                                                         const cat = e.target.value as "CDL" | "Driver License";
-                                                        updateDriverRow(idx, {
-                                                            license_category: cat,
-                                                            license_class: cat === "CDL" ? "Class A" : "Regular",
-                                                        });
+                                                        updateDriverRow(idx, { license_category: cat, license_class: cat === "CDL" ? "Class A" : "Regular" });
                                                     }}
-                                                    className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
+                                                    className={INPUT_BASE}
                                                 >
                                                     <option value="CDL">CDL</option>
                                                     <option value="Driver License">Driver License (Non-CDL)</option>
                                                 </select>
                                             </div>
                                             <div>
-                                                <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">License Class</label>
+                                                <label className={LABEL_BASE}>License Class</label>
                                                 <select
                                                     value={drv.license_class}
                                                     disabled={drv.license_category !== "CDL"}
                                                     onChange={(e) => updateDriverRow(idx, { license_class: e.target.value })}
-                                                    className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800 disabled:bg-slate-100"
+                                                    className={`${INPUT_BASE} disabled:bg-slate-100`}
                                                 >
                                                     {drv.license_category === "CDL" ? (
                                                         <>
@@ -758,108 +728,52 @@ export default function BusinessRegistration({
                                                 </select>
                                             </div>
                                             <div>
-                                                <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">License State *</label>
-                                                <select
-                                                    value={drv.license_state}
-                                                    onChange={(e) => updateDriverRow(idx, { license_state: e.target.value })}
-                                                    className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
-                                                >
-                                                    {US_STATES.map((st) => (
-                                                        <option key={st} value={st}>{st}</option>
-                                                    ))}
+                                                <label className={LABEL_BASE}>License State *</label>
+                                                <select value={drv.license_state} onChange={(e) => updateDriverRow(idx, { license_state: e.target.value })} className={INPUT_BASE}>
+                                                    {US_STATES.map((st) => <option key={st} value={st}>{st}</option>)}
                                                 </select>
                                             </div>
                                             <div>
-                                                <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">License Number *</label>
-                                                <input
-                                                    type="text"
-                                                    required
-                                                    value={drv.license_number}
-                                                    onChange={(e) => updateDriverRow(idx, { license_number: e.target.value })}
-                                                    className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
-                                                />
+                                                <label className={LABEL_BASE}>License Number *</label>
+                                                <input type="text" required value={drv.license_number} onChange={(e) => updateDriverRow(idx, { license_number: e.target.value })} className={INPUT_BASE} />
                                             </div>
                                             <div>
-                                                <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">License Expiration *</label>
-                                                <input
-                                                    type="date"
-                                                    required
-                                                    value={drv.license_expires_at}
-                                                    onChange={(e) => updateDriverRow(idx, { license_expires_at: e.target.value })}
-                                                    className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
-                                                />
+                                                <label className={LABEL_BASE}>License Expiration *</label>
+                                                <input type="date" required value={drv.license_expires_at} onChange={(e) => updateDriverRow(idx, { license_expires_at: e.target.value })} className={INPUT_BASE} />
                                             </div>
                                             <div>
-                                                <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">Medical Card Exp.</label>
-                                                <input
-                                                    type="date"
-                                                    value={drv.medical_card_expires_at}
-                                                    onChange={(e) => updateDriverRow(idx, { medical_card_expires_at: e.target.value })}
-                                                    className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
-                                                />
+                                                <label className={LABEL_BASE}>Medical Card Exp.</label>
+                                                <input type="date" value={drv.medical_card_expires_at} onChange={(e) => updateDriverRow(idx, { medical_card_expires_at: e.target.value })} className={INPUT_BASE} />
                                             </div>
                                         </div>
 
-                                        {/* Endorsements */}
                                         <div>
-                                            <span className="block text-[11px] font-bold uppercase text-slate-600 mb-1.5">
-                                                Endorsements (Optional)
-                                            </span>
+                                            <span className={LABEL_BASE}>Endorsements (Optional)</span>
                                             <div className="flex flex-wrap gap-2">
                                                 {Object.entries(endorsementOptions).map(([code, label]) => (
-                                                    <label
-                                                        key={code}
-                                                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-gray-200 bg-white text-xs text-slate-700 cursor-pointer"
-                                                    >
-                                                        <input
-                                                            type="checkbox"
-                                                            checked={drv.endorsements.includes(code)}
-                                                            onChange={() => toggleDriverEndorsement(idx, code)}
-                                                            className="rounded border-gray-300 text-vivid-red"
-                                                        />
+                                                    <label key={code} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-700 cursor-pointer">
+                                                        <input type="checkbox" checked={drv.endorsements.includes(code)} onChange={() => toggleDriverEndorsement(idx, code)} className="rounded border-slate-300 text-vivid-red" />
                                                         <span><strong>{code}</strong> - {label}</span>
                                                     </label>
                                                 ))}
                                             </div>
                                         </div>
 
-                                        {/* Optional Payment Setup */}
-                                        <div className="pt-3 border-t border-gray-200 space-y-3">
+                                        <div className="pt-3 border-t border-slate-200 space-y-3">
                                             <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={drv.setup_payment}
-                                                    onChange={(e) => updateDriverRow(idx, { setup_payment: e.target.checked })}
-                                                    className="rounded border-gray-300 text-vivid-red"
-                                                />
+                                                <input type="checkbox" checked={drv.setup_payment} onChange={(e) => updateDriverRow(idx, { setup_payment: e.target.checked })} className="rounded border-slate-300 text-vivid-red" />
                                                 <span>Configure Driver Payment Setup Now</span>
                                             </label>
-
                                             {drv.setup_payment && (
                                                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                                    <select
-                                                        value={drv.payment_method}
-                                                        onChange={(e) => updateDriverRow(idx, { payment_method: e.target.value })}
-                                                        className="rounded-xl border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
-                                                    >
+                                                    <select value={drv.payment_method} onChange={(e) => updateDriverRow(idx, { payment_method: e.target.value })} className={INPUT_BASE}>
                                                         <option value="percentage_of_load">Percentage of Load</option>
                                                         <option value="fixed_weekly">Fixed Weekly Pay</option>
                                                         <option value="per_load">Per-Load Pay</option>
                                                         <option value="hourly">Hourly Pay</option>
                                                     </select>
-                                                    <input
-                                                        type="number"
-                                                        step="0.01"
-                                                        placeholder="Rate / Amount"
-                                                        value={drv.rate_amount}
-                                                        onChange={(e) => updateDriverRow(idx, { rate_amount: e.target.value })}
-                                                        className="rounded-xl border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
-                                                    />
-                                                    <select
-                                                        value={drv.payment_frequency}
-                                                        onChange={(e) => updateDriverRow(idx, { payment_frequency: e.target.value })}
-                                                        className="rounded-xl border border-gray-300 bg-white px-3 py-2 text-xs text-slate-800"
-                                                    >
+                                                    <input type="number" step="0.01" placeholder="Rate / Amount" value={drv.rate_amount} onChange={(e) => updateDriverRow(idx, { rate_amount: e.target.value })} className={INPUT_BASE} />
+                                                    <select value={drv.payment_frequency} onChange={(e) => updateDriverRow(idx, { payment_frequency: e.target.value })} className={INPUT_BASE}>
                                                         <option value="Weekly">Weekly</option>
                                                         <option value="Bi-Weekly">Bi-Weekly</option>
                                                         <option value="Monthly">Monthly</option>
@@ -869,118 +783,114 @@ export default function BusinessRegistration({
                                             )}
                                         </div>
                                     </div>
-                                ))}
-                            </div>
-                        )}
+                                ))
+                            )}
 
-                        <div className="pt-4 border-t border-gray-100 flex justify-between">
-                            <button
-                                type="button"
-                                onClick={() => setStep(2)}
-                                className="px-5 py-2.5 rounded-xl border border-gray-300 text-xs font-bold text-slate-700 hover:bg-slate-50"
-                            >
-                                &larr; Back
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setStep(4)}
-                                className="px-6 py-2.5 rounded-xl bg-dark-blue hover:bg-dark-purple text-white text-xs font-bold transition border-b-2 border-vivid-red"
-                            >
-                                Review &amp; Submit &rarr;
-                            </button>
+                            <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
+                                <button type="button" onClick={() => setStep(2)} className="px-5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">
+                                    &larr; Back
+                                </button>
+                                <button type="button" onClick={() => setStep(4)} className="px-7 py-2.5 rounded-xl bg-dark-blue hover:bg-dark-purple text-white text-xs font-bold transition border-b-[3px] border-vivid-red">
+                                    Review &amp; Submit &rarr;
+                                </button>
+                            </div>
                         </div>
                     </div>
                 )}
 
                 {/* STEP 4: REVIEW & SUBMIT */}
                 {step === 4 && (
-                    <div className="bg-white border border-gray-200 rounded-3xl p-6 sm:p-8 shadow-sm space-y-6">
-                        <div className="pb-4 border-b border-gray-100">
-                            <h3 className="text-base font-extrabold text-slate-900">
-                                Review &amp; Submit Trucking Business
-                            </h3>
-                            <p className="text-xs text-slate-500 mt-0.5">
-                                Verify all details below before creating the unique company profile.
-                            </p>
+                    <div className="bg-white border border-slate-200/80 rounded-3xl shadow-sm overflow-hidden">
+                        <div className="bg-dark-blue px-6 py-4 flex items-center justify-between">
+                            <div>
+                                <h3 className="text-sm font-bold text-white">Review &amp; Submit Trucking Business</h3>
+                                <p className="text-[11px] text-white/75">Verify all information before saving the unique company profile.</p>
+                            </div>
+                            <span className="text-[11px] font-bold px-3 py-1 rounded-full bg-vivid-red text-white">
+                                Step 4 of 4
+                            </span>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                            <div className="border border-gray-200 rounded-2xl p-4 space-y-1.5 text-xs">
-                                <div className="flex items-center justify-between pb-2 mb-2 border-b border-gray-100">
-                                    <span className="font-bold text-dark-blue uppercase">Business Information</span>
-                                    <button type="button" onClick={() => setStep(1)} className="text-vivid-red font-bold hover:underline">Edit</button>
-                                </div>
-                                <div><span className="text-slate-500">Legal Name:</span> <strong className="text-slate-900">{data.legal_name}</strong></div>
-                                {data.dba_name && <div><span className="text-slate-500">DBA:</span> <strong className="text-slate-900">{data.dba_name}</strong></div>}
-                                <div><span className="text-slate-500">Owner:</span> <strong className="text-slate-900">{data.owner_full_name}</strong></div>
-                                <div><span className="text-slate-500">USDOT #:</span> <strong className="text-slate-900">{data.usdot_number}</strong></div>
-                                {data.mc_number && <div><span className="text-slate-500">MC #:</span> <strong className="text-slate-900">{data.mc_number}</strong></div>}
-                                <div><span className="text-slate-500">Email / Phone:</span> <strong className="text-slate-900">{data.email} &bull; {data.phone}</strong></div>
-                                <div><span className="text-slate-500">Address:</span> <strong className="text-slate-900">{data.address}</strong></div>
-                            </div>
-
-                            <div className="border border-gray-200 rounded-2xl p-4 space-y-1.5 text-xs">
-                                <div className="flex items-center justify-between pb-2 mb-2 border-b border-gray-100">
-                                    <span className="font-bold text-dark-blue uppercase">Business Documents</span>
-                                    <button type="button" onClick={() => setStep(2)} className="text-vivid-red font-bold hover:underline">Edit</button>
-                                </div>
-                                {Object.entries(documentTypes).map(([key, label]) => (
-                                    <div key={key} className="flex justify-between">
-                                        <span className="text-slate-600">{label}</span>
-                                        <span className={data.documents[key]?.file ? "font-bold text-emerald-600" : "font-bold text-vivid-red"}>
-                                            {data.documents[key]?.file ? "Uploaded" : "Missing"}
-                                        </span>
+                        <div className="p-6 sm:p-8 space-y-6">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                <div className="border border-slate-200 rounded-2xl overflow-hidden text-xs">
+                                    <div className="bg-slate-50 px-4 py-2.5 border-b border-slate-200 flex items-center justify-between">
+                                        <span className="font-extrabold text-dark-blue uppercase">Business Information</span>
+                                        <button type="button" onClick={() => setStep(1)} className="text-vivid-red font-bold hover:underline">Edit</button>
                                     </div>
-                                ))}
-                                {data.send_owner_upload_link && (
-                                    <div className="pt-2 text-blue-700 font-semibold">
-                                        ✓ Upload link will be generated for {data.owner_link_email || data.email}
+                                    <div className="p-4 space-y-2">
+                                        <div className="flex justify-between gap-2"><span className="text-slate-500">Legal Name</span><strong className="text-slate-900 text-right">{data.legal_name}</strong></div>
+                                        {data.dba_name && <div className="flex justify-between gap-2"><span className="text-slate-500">DBA</span><strong className="text-slate-900">{data.dba_name}</strong></div>}
+                                        <div className="flex justify-between gap-2"><span className="text-slate-500">Owner</span><strong className="text-slate-900">{data.owner_full_name}</strong></div>
+                                        <div className="flex justify-between gap-2"><span className="text-slate-500">USDOT #</span><strong className="text-slate-900">{data.usdot_number}</strong></div>
+                                        {data.mc_number && <div className="flex justify-between gap-2"><span className="text-slate-500">MC #</span><strong className="text-slate-900">{data.mc_number}</strong></div>}
+                                        <div className="flex justify-between gap-2"><span className="text-slate-500">Email</span><strong className="text-slate-900">{data.email}</strong></div>
+                                        <div className="flex justify-between gap-2"><span className="text-slate-500">Phone</span><strong className="text-slate-900">{data.phone}</strong></div>
+                                        <div className="flex justify-between gap-2"><span className="text-slate-500">Address</span><strong className="text-slate-900 text-right">{data.address}</strong></div>
                                     </div>
-                                )}
-                            </div>
-                        </div>
-
-                        {data.drivers.length > 0 && (
-                            <div className="border border-gray-200 rounded-2xl p-4 text-xs">
-                                <div className="flex items-center justify-between pb-2 mb-2 border-b border-gray-100">
-                                    <span className="font-bold text-dark-blue uppercase">Initial Drivers ({data.drivers.length})</span>
-                                    <button type="button" onClick={() => setStep(3)} className="text-vivid-red font-bold hover:underline">Edit</button>
                                 </div>
-                                <ul className="space-y-1">
-                                    {data.drivers.map((d, i) => (
-                                        <li key={i} className="text-slate-700">
-                                            &bull; <strong>{d.full_legal_name}</strong> ({d.license_category} {d.license_class}) — {d.email}
-                                        </li>
-                                    ))}
-                                </ul>
+
+                                <div className="border border-slate-200 rounded-2xl overflow-hidden text-xs">
+                                    <div className="bg-slate-50 px-4 py-2.5 border-b border-slate-200 flex items-center justify-between">
+                                        <span className="font-extrabold text-dark-blue uppercase">Business Documents</span>
+                                        <button type="button" onClick={() => setStep(2)} className="text-vivid-red font-bold hover:underline">Edit</button>
+                                    </div>
+                                    <div className="p-4 space-y-2.5">
+                                        {Object.entries(documentTypes).map(([key, label]) => (
+                                            <div key={key} className="flex items-center justify-between">
+                                                <span className="text-slate-600 font-medium">{label}</span>
+                                                <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${data.documents[key]?.file ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-rose-50 text-vivid-red border-rose-200"}`}>
+                                                    {data.documents[key]?.file ? "Uploaded" : "Missing"}
+                                                </span>
+                                            </div>
+                                        ))}
+                                        {data.send_owner_upload_link && (
+                                            <div className="pt-2 border-t border-slate-100 text-dark-blue font-semibold">
+                                                ✓ Upload link will be generated for {data.owner_link_email || data.email}
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
                             </div>
-                        )}
 
-                        <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-800 cursor-pointer">
-                            <input
-                                type="checkbox"
-                                checked={confirmed}
-                                onChange={(e) => setConfirmed(e.target.checked)}
-                                className="rounded border-gray-300 text-vivid-red focus:ring-vivid-red"
-                            />
-                            <span>I confirm the business registration information above is accurate.</span>
-                        </label>
+                            {data.drivers.length > 0 && (
+                                <div className="border border-slate-200 rounded-2xl overflow-hidden text-xs">
+                                    <div className="bg-slate-50 px-4 py-2.5 border-b border-slate-200 flex items-center justify-between">
+                                        <span className="font-extrabold text-dark-blue uppercase">Initial Drivers ({data.drivers.length})</span>
+                                        <button type="button" onClick={() => setStep(3)} className="text-vivid-red font-bold hover:underline">Edit</button>
+                                    </div>
+                                    <div className="p-4 space-y-1.5">
+                                        {data.drivers.map((d, i) => (
+                                            <div key={i} className="text-slate-700">
+                                                &bull; <strong>{d.full_legal_name}</strong> ({d.license_category} {d.license_class}) — {d.email} &bull; {d.phone}
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
 
-                        <div className="pt-4 border-t border-gray-100 flex justify-between">
-                            <button
-                                type="button"
-                                onClick={() => setStep(3)}
-                                className="px-5 py-2.5 rounded-xl border border-gray-300 text-xs font-bold text-slate-700 hover:bg-slate-50"
-                            >
-                                &larr; Back
-                            </button>
-                            <button
-                                type="submit"
-                                disabled={!confirmed || processing}
-                                className="px-7 py-3 rounded-xl bg-vivid-red hover:bg-red-700 text-white text-xs font-bold shadow-md transition disabled:opacity-40"
-                            >
-                                {processing ? "Saving & Uploading..." : "Submit Business Registration →"}
-                            </button>
+                            <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-800 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={confirmed}
+                                    onChange={(e) => setConfirmed(e.target.checked)}
+                                    className="rounded border-slate-300 text-vivid-red focus:ring-vivid-red"
+                                />
+                                <span>I confirm the business registration information above is accurate.</span>
+                            </label>
+
+                            <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
+                                <button type="button" onClick={() => setStep(3)} className="px-5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">
+                                    &larr; Back
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={!confirmed || processing}
+                                    className="px-8 py-3 rounded-xl bg-vivid-red hover:bg-red-700 text-white text-xs font-bold shadow-md transition disabled:opacity-40"
+                                >
+                                    {processing ? "Saving & Uploading..." : "Submit Business Registration →"}
+                                </button>
+                            </div>
                         </div>
                     </div>
                 )}

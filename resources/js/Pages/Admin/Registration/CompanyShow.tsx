@@ -250,13 +250,15 @@ export default function CompanyShow({
                 </div>
 
                 {/* Business Documents Review Table */}
-                <div className="bg-white border border-gray-200 rounded-3xl p-6 sm:p-8 shadow-sm space-y-5">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-gray-100">
+                <div className="bg-white border border-slate-200/80 rounded-3xl shadow-sm overflow-hidden">
+                    <div className="bg-dark-blue px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <div>
-                            <h3 className="text-base font-extrabold text-slate-900">Business Documents &amp; Compliance Review</h3>
-                            <p className="text-xs text-slate-500">Review uploaded files stored in Google Drive, approve/reject, or send an upload link to the owner.</p>
+                            <h3 className="text-sm font-bold text-white">Business Documents &amp; Compliance Review</h3>
+                            <p className="text-[11px] text-white/75">Review uploaded files stored in Google Drive, approve/reject, or send an upload link to the owner.</p>
                         </div>
                     </div>
+
+                    <div className="p-6 sm:p-8 space-y-5">
 
                     <div className="overflow-x-auto">
                         <table className="w-full text-left text-xs">
@@ -421,17 +423,18 @@ export default function CompanyShow({
                                 required
                                 value={linkForm.data.recipient_email}
                                 onChange={(e) => linkForm.setData("recipient_email", e.target.value)}
-                                className="w-full rounded-xl border border-gray-300 px-3.5 py-2 text-xs text-slate-800"
+                                className="h-10 w-full rounded-xl border border-gray-300 px-3.5 text-xs text-slate-800"
                             />
                         </div>
                         <button
                             type="submit"
                             disabled={linkForm.processing}
-                            className="px-5 py-2 rounded-xl bg-dark-blue hover:bg-dark-purple text-white text-xs font-bold transition whitespace-nowrap"
+                            className="h-10 px-5 rounded-xl bg-dark-blue hover:bg-dark-purple text-white text-xs font-bold transition whitespace-nowrap"
                         >
                             Generate &amp; Send Link
                         </button>
                     </form>
+                    </div>
                 </div>
 
                 {/* Connected Drivers & Vehicles */}

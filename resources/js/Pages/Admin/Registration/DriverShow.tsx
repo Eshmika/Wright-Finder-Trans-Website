@@ -266,21 +266,22 @@ export default function DriverShow({
                 )}
 
                 {/* Vehicle Assignment & Move (Temporary / Permanent + Qualification Check) */}
-                <div className="bg-white border border-gray-200 rounded-3xl p-6 sm:p-8 shadow-sm space-y-5">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-gray-100">
+                <div className="bg-white border border-slate-200/80 rounded-3xl shadow-sm overflow-hidden">
+                    <div className="bg-dark-blue px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <div>
-                            <h3 className="text-base font-extrabold text-slate-900">Vehicle Assignment &amp; Transfer</h3>
-                            <p className="text-xs text-slate-500">
-                                Move driver temporarily or permanently. CDL &amp; endorsement qualifications are strictly enforced; driver history and earnings stay with the driver.
+                            <h3 className="text-sm font-bold text-white">Vehicle Assignment &amp; Transfer</h3>
+                            <p className="text-[11px] text-white/75">
+                                Move driver temporarily or permanently. CDL &amp; endorsement qualifications are strictly enforced.
                             </p>
                         </div>
-                        <div className="text-xs font-bold text-slate-700 bg-slate-100 px-3 py-1.5 rounded-xl">
+                        <div className="text-xs font-bold text-white bg-white/15 px-3.5 py-1.5 rounded-xl self-start sm:self-auto">
                             Current:{" "}
                             {driver.current_vehicle
                                 ? `${driver.current_vehicle.unit_number || driver.current_vehicle.vehicle_uid} (${driver.current_vehicle.vehicle_type})`
                                 : "Unassigned"}
                         </div>
                     </div>
+                    <div className="p-6 sm:p-8 space-y-5">
 
                     <form
                         onSubmit={(e) => {
@@ -436,6 +437,7 @@ export default function DriverShow({
                             </div>
                         </div>
                     )}
+                    </div>
                 </div>
 
                 {/* Driver Payment Setups (Stays with Driver) */}
