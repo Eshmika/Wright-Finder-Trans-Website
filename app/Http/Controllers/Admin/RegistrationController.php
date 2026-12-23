@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Mail\DocumentUploadRequestMail;
 use App\Models\Company;
 use App\Models\CompanyDocument;
 use App\Models\DocumentUploadLink;
@@ -210,10 +211,14 @@ class RegistrationController extends Controller
                 $generatedLinkUrl = route('public.document-upload.show', ['token' => $link->token]);
 
                 try {
-                    Mail::raw(
-                        "Hello {$company->owner_full_name},\n\nPlease upload your business documents for {$company->legal_name} ({$company->company_uid}) using this secure link:\n{$generatedLinkUrl}\n\nThank you,\nWright Finder Trans LLC",
-                        fn ($m) => $m->to($recipient)->subject("Upload Business Documents - {$company->legal_name}")
-                    );
+                    Mail::to($recipient)->send(new DocumentUploadRequestMail(
+                        uploadLink: $link,
+                        recipientName: $company->owner_full_name,
+                        profileName: $company->legal_name,
+                        profileUid: $company->company_uid,
+                        uploadUrl: $generatedLinkUrl,
+                        requestedDocumentLabels: DocumentUploadRequestMail::resolveLabels('company', $link->requested_documents ?? []),
+                    ));
                 } catch (\Throwable) {
                     // Mail transport may be log/unconfigured; link is still saved and displayed to admin
                 }
@@ -482,10 +487,14 @@ class RegistrationController extends Controller
                 $generatedLinkUrl = route('public.document-upload.show', ['token' => $link->token]);
 
                 try {
-                    Mail::raw(
-                        "Hello {$driver->full_legal_name},\n\nPlease upload your missing driver documents using this secure link:\n{$generatedLinkUrl}\n\nThank you,\nWright Finder Trans LLC",
-                        fn ($m) => $m->to($recipient)->subject('Upload Driver Documents - Wright Finder Trans')
-                    );
+                    Mail::to($recipient)->send(new DocumentUploadRequestMail(
+                        uploadLink: $link,
+                        recipientName: $driver->full_legal_name,
+                        profileName: $driver->full_legal_name,
+                        profileUid: $driver->driver_uid,
+                        uploadUrl: $generatedLinkUrl,
+                        requestedDocumentLabels: DocumentUploadRequestMail::resolveLabels('driver', $link->requested_documents ?? []),
+                    ));
                 } catch (\Throwable) {
                     // Safe fallback
                 }

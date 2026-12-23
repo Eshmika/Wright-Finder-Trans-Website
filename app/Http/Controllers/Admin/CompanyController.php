@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Mail\DocumentUploadRequestMail;
 use App\Models\Company;
 use App\Models\CompanyDocument;
 use App\Models\DocumentUploadLink;
@@ -123,10 +124,14 @@ class CompanyController extends Controller
         $url = route('public.document-upload.show', ['token' => $link->token]);
 
         try {
-            Mail::raw(
-                "Hello {$company->owner_full_name},\n\n{$link->message}\n\nSecure upload link:\n{$url}\n\nThank you,\nWright Finder Trans LLC",
-                fn ($m) => $m->to($validated['recipient_email'])->subject("Document Upload Request - {$company->legal_name}")
-            );
+            Mail::to($validated['recipient_email'])->send(new DocumentUploadRequestMail(
+                uploadLink: $link,
+                recipientName: $company->owner_full_name,
+                profileName: $company->legal_name,
+                profileUid: $company->company_uid,
+                uploadUrl: $url,
+                requestedDocumentLabels: DocumentUploadRequestMail::resolveLabels('company', $link->requested_documents ?? []),
+            ));
         } catch (\Throwable) {
             // Link is still generated and shown to admin
         }

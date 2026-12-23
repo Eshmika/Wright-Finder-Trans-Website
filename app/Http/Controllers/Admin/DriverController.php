@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Mail\DocumentUploadRequestMail;
 use App\Models\Company;
 use App\Models\CompanyDocument;
 use App\Models\DocumentUploadLink;
@@ -290,10 +291,14 @@ class DriverController extends Controller
         $url = route('public.document-upload.show', ['token' => $link->token]);
 
         try {
-            Mail::raw(
-                "Hello {$driver->full_legal_name},\n\n{$link->message}\n\nSecure upload link:\n{$url}\n\nThank you,\nWright Finder Trans LLC",
-                fn ($m) => $m->to($validated['recipient_email'])->subject('Document Upload Request - Wright Finder Trans')
-            );
+            Mail::to($validated['recipient_email'])->send(new DocumentUploadRequestMail(
+                uploadLink: $link,
+                recipientName: $driver->full_legal_name,
+                profileName: $driver->full_legal_name,
+                profileUid: $driver->driver_uid,
+                uploadUrl: $url,
+                requestedDocumentLabels: DocumentUploadRequestMail::resolveLabels('driver', $link->requested_documents ?? []),
+            ));
         } catch (\Throwable) {
             // Safe fallback
         }
