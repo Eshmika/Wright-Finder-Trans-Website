@@ -12,6 +12,10 @@ export default function AuthenticatedLayout({
 
     // Active route checks
     const isDashboard = url === "/dashboard" || route().current("dashboard");
+    const isRegistration =
+        url.startsWith("/admin/registration") ||
+        url.startsWith("/admin/companies") ||
+        url.startsWith("/admin/drivers");
     const isProfile =
         url.startsWith("/profile") || route().current("profile.edit");
 
@@ -205,6 +209,32 @@ export default function AuthenticatedLayout({
                                     />
                                 </svg>
                                 <span>Dashboard</span>
+                            </Link>
+
+                            {/* 2. Registration */}
+                            <Link
+                                href={route("admin.registration.index")}
+                                onClick={() => setMobileSidebarOpen(false)}
+                                className={`flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition ${
+                                    isRegistration
+                                        ? "bg-vivid-red text-white shadow-lg shadow-vivid-red/30"
+                                        : "text-black hover:text-black/60 hover:bg-slate-100"
+                                }`}
+                            >
+                                <svg
+                                    className="w-5 h-5 shrink-0"
+                                    fill="none"
+                                    viewBox="0 0 24 24"
+                                    stroke="currentColor"
+                                >
+                                    <path
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        strokeWidth={2}
+                                        d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"
+                                    />
+                                </svg>
+                                <span>Registration</span>
                             </Link>
 
                             {/* 2. Profile */}
