@@ -1,1 +1,0 @@
-import{t as e}from"./app-Bmp1Z7ez.js";var t=e();function n({value:e,className:n=``,children:r,...i}){return t.jsx(`label`,{...i,className:`block text-sm font-medium text-gray-700 `+n,children:e||r})}export{n as t};
