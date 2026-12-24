@@ -6,9 +6,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Driver extends Model
 {
+    use SoftDeletes;
+
     public const ALL_DOCUMENT_TYPES = [
         'driver_license' => 'Driver License',
         'medical_certificate' => 'Medical Certificate',
@@ -28,8 +31,26 @@ class Driver extends Model
         'S' => 'School Bus',
     ];
 
+    public const PROFILE_STATUSES = [
+        'Active',
+        'Inactive',
+        'Pending Review',
+        'Pending Documents',
+        'Suspended',
+        'Archived',
+    ];
+
+    public const AVAILABILITY_STATUSES = [
+        'Available',
+        'On Load',
+        'Off Duty',
+        'On Leave',
+        'Unavailable',
+    ];
+
     protected $fillable = [
         'driver_uid',
+        'user_id',
         'company_id',
         'current_vehicle_id',
         'is_business_owner',
@@ -37,9 +58,13 @@ class Driver extends Model
         'is_owner_operator',
         'full_legal_name',
         'date_of_birth',
+        'hire_date',
         'phone',
         'email',
         'address',
+        'emergency_contact_name',
+        'emergency_contact_relationship',
+        'emergency_contact_phone',
         'license_number',
         'license_state',
         'license_category',
@@ -50,6 +75,8 @@ class Driver extends Model
         'medical_card_expires_at',
         'registration_status',
         'status',
+        'availability_status',
+        'archived_at',
         'created_by',
         'approved_by',
         'approved_at',
@@ -58,22 +85,35 @@ class Driver extends Model
 
     protected $casts = [
         'date_of_birth' => 'date:Y-m-d',
+        'hire_date' => 'date:Y-m-d',
         'license_expires_at' => 'date:Y-m-d',
         'medical_card_expires_at' => 'date:Y-m-d',
         'endorsements' => 'array',
         'is_business_owner' => 'boolean',
         'is_owner_operator' => 'boolean',
         'approved_at' => 'datetime',
+        'archived_at' => 'datetime',
     ];
 
     protected static function booted(): void
     {
         static::creating(function (Driver $driver) {
             if (empty($driver->driver_uid)) {
-                $lastId = (int) self::max('id') + 1;
+                $lastId = (int) self::withTrashed()->max('id') + 1;
                 $driver->driver_uid = 'WFT-DR-'.str_pad((string) $lastId, 5, '0', STR_PAD_LEFT);
             }
+            if (empty($driver->hire_date)) {
+                $driver->hire_date = now()->toDateString();
+            }
+            if (empty($driver->availability_status)) {
+                $driver->availability_status = 'Available';
+            }
         });
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
     }
 
     public function company(): BelongsTo
@@ -109,6 +149,40 @@ class Driver extends Model
     public function assignments(): HasMany
     {
         return $this->hasMany(DriverVehicleAssignment::class)->latest('assigned_at');
+    }
+
+    public function availabilityLogs(): HasMany
+    {
+        return $this->hasMany(DriverAvailabilityLog::class)->latest();
+    }
+
+    public function loads(): HasMany
+    {
+        return $this->hasMany(Load::class)->latest('pickup_at');
+    }
+
+    public function expenses(): HasMany
+    {
+        return $this->hasMany(DriverExpense::class)->latest('expense_date');
+    }
+
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(Invoice::class)->latest('invoice_date');
+    }
+
+    public function messages(): HasMany
+    {
+        return $this->hasMany(PortalMessage::class)->latest();
+    }
+
+    public function isAvailableForAssignment(): bool
+    {
+        if ($this->archived_at !== null || in_array($this->status, ['Inactive', 'Suspended', 'Archived'], true)) {
+            return false;
+        }
+
+        return ! in_array($this->availability_status, ['Off Duty', 'On Leave', 'Unavailable'], true);
     }
 
     public function syncRegistrationStatus(): void

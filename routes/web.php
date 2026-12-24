@@ -3,9 +3,12 @@
 use App\Http\Controllers\Admin\CompanyController;
 use App\Http\Controllers\Admin\DispatcherController;
 use App\Http\Controllers\Admin\DriverController;
+use App\Http\Controllers\Admin\InvoiceController;
 use App\Http\Controllers\Admin\RegistrationController;
 use App\Http\Controllers\Admin\RegistrationReviewController;
 use App\Http\Controllers\Admin\VehicleController;
+use App\Http\Controllers\Auth\ForcePasswordChangeController;
+use App\Http\Controllers\Driver\DriverPortalController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PublicUpload\DocumentUploadController;
 use Illuminate\Http\Request;
@@ -23,17 +26,32 @@ Route::get('/upload-documents/{token}', [DocumentUploadController::class, 'show'
 Route::post('/upload-documents/{token}', [DocumentUploadController::class, 'upload'])
     ->name('public.document-upload.upload');
 
-// Admin side
-Route::get('/dashboard', function () {
+// Public shareable Dynamic Invoice link (PDF Download, Print, Share)
+Route::get('/invoices/share/{token}', [InvoiceController::class, 'publicShare'])
+    ->name('public.invoices.share');
+
+// Forced password change for temporary passwords on first login
+Route::middleware('auth')->group(function () {
+    Route::get('/force-password-change', [ForcePasswordChangeController::class, 'show'])
+        ->name('password.force-change.show');
+    Route::post('/force-password-change', [ForcePasswordChangeController::class, 'update'])
+        ->name('password.force-change.update');
+});
+
+// Admin & Dispatcher side (Drivers strictly redirected to Driver Portal)
+Route::get('/dashboard', function (Request $request) {
+    if ($request->user()?->isDriver()) {
+        return redirect()->route('driver.portal.index');
+    }
+
     return Inertia::render('Dashboard');
 })->middleware(['auth', 'verified'])->name('dashboard');
 
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'role:admin,dispatcher'])->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
-    // Admin Modules
     Route::prefix('admin')->name('admin.')->group(function () {
         // Registration Center & Drafts
         Route::get('/registration', [RegistrationController::class, 'index'])->name('registration.index');
@@ -41,19 +59,13 @@ Route::middleware('auth')->group(function () {
         Route::post('/registration/drafts', [RegistrationController::class, 'saveDraft'])->name('registration.drafts.save');
         Route::delete('/registration/drafts/{draft}', [RegistrationController::class, 'deleteDraft'])->name('registration.drafts.delete');
 
-        // 1. Register a Trucking Business (6-step flow: Info -> Docs -> Vehicles -> Drivers -> Payment Options -> Review)
+        // 1-4. Registration Flows
         Route::get('/registration/business', [RegistrationController::class, 'businessCreate'])->name('registration.business.create');
         Route::post('/registration/business', [RegistrationController::class, 'businessStore'])->name('registration.business.store');
-
-        // 2. Register as a Driver
         Route::get('/registration/driver', [RegistrationController::class, 'driverCreate'])->name('registration.driver.create');
         Route::post('/registration/driver', [RegistrationController::class, 'driverStore'])->name('registration.driver.store');
-
-        // 3. Register with WFT (My Own Vehicle | WFT Vehicle + Driver | WFT Vehicle Only)
         Route::get('/registration/wft', [RegistrationController::class, 'wftCreate'])->name('registration.wft.create');
         Route::post('/registration/wft', [RegistrationController::class, 'wftStore'])->name('registration.wft.store');
-
-        // 4. Register as a Dispatcher
         Route::get('/registration/dispatcher', [RegistrationController::class, 'dispatcherCreate'])->name('registration.dispatcher.create');
         Route::post('/registration/dispatcher', [RegistrationController::class, 'dispatcherStore'])->name('registration.dispatcher.store');
 
@@ -63,16 +75,23 @@ Route::middleware('auth')->group(function () {
         Route::post('/registration/reviews/{submission}/reject', [RegistrationReviewController::class, 'reject'])->name('registration.reviews.reject');
         Route::post('/registration/reviews/{submission}/request-info', [RegistrationReviewController::class, 'requestMissingInfo'])->name('registration.reviews.request-info');
 
-        // Company Profile, Document Review, Vehicles & Owner-Driver Link
+        // Company Profile, Logo, Document Review, Vehicles & Owner-Driver Link
         Route::get('/companies/{company}', [CompanyController::class, 'show'])->name('companies.show');
+        Route::post('/companies/{company}/logo', [CompanyController::class, 'uploadLogo'])->name('companies.logo.upload');
         Route::post('/companies/{company}/documents', [CompanyController::class, 'uploadDocument'])->name('companies.documents.upload');
         Route::patch('/companies/{company}/documents/{document}/review', [CompanyController::class, 'reviewDocument'])->name('companies.documents.review');
         Route::post('/companies/{company}/upload-link', [CompanyController::class, 'sendUploadLink'])->name('companies.upload-link');
         Route::post('/companies/{company}/vehicles', [CompanyController::class, 'storeVehicle'])->name('companies.vehicles.store');
         Route::post('/companies/{company}/link-owner-driver', [CompanyController::class, 'linkOwnerAsDriver'])->name('companies.link-owner-driver');
 
-        // Driver Profile, Vehicle Assignment & Effective-Dated Payment History
+        // Driver Management Dashboard & Full Driver Profile
+        Route::get('/drivers', [DriverController::class, 'index'])->name('drivers.index');
         Route::get('/drivers/{driver}', [DriverController::class, 'show'])->name('drivers.show');
+        Route::patch('/drivers/{driver}', [DriverController::class, 'update'])->name('drivers.update');
+        Route::delete('/drivers/{driver}', [DriverController::class, 'destroy'])->name('drivers.destroy');
+        Route::patch('/drivers/{driver}/status', [DriverController::class, 'updateStatus'])->name('drivers.status');
+        Route::patch('/drivers/{driver}/availability', [DriverController::class, 'updateAvailability'])->name('drivers.availability');
+        Route::post('/drivers/{driver}/portal-account', [DriverController::class, 'managePortalAccount'])->name('drivers.portal-account');
         Route::patch('/drivers/{driver}/company', [DriverController::class, 'linkCompany'])->name('drivers.link-company');
         Route::post('/drivers/{driver}/assign-vehicle', [DriverController::class, 'assignVehicle'])->name('drivers.assign-vehicle');
         Route::post('/drivers/{driver}/unassign-vehicle', [DriverController::class, 'unassignVehicle'])->name('drivers.unassign-vehicle');
@@ -80,8 +99,18 @@ Route::middleware('auth')->group(function () {
         Route::post('/drivers/{driver}/documents', [DriverController::class, 'uploadDocument'])->name('drivers.documents.upload');
         Route::patch('/drivers/{driver}/documents/{document}/review', [DriverController::class, 'reviewDocument'])->name('drivers.documents.review');
         Route::post('/drivers/{driver}/upload-link', [DriverController::class, 'sendUploadLink'])->name('drivers.upload-link');
+        Route::post('/drivers/{driver}/loads', [DriverController::class, 'storeLoad'])->name('drivers.loads.store');
+        Route::patch('/loads/{load}/status', [DriverController::class, 'updateLoadStatus'])->name('loads.status');
+        Route::post('/drivers/{driver}/expenses', [DriverController::class, 'storeExpense'])->name('drivers.expenses.store');
+        Route::post('/drivers/{driver}/messages', [DriverController::class, 'replyMessage'])->name('drivers.messages.store');
 
-        // Vehicles & Trailers Fleet Directory + Separate Financial Histories
+        // Dynamic 3-Arrangement Invoice System
+        Route::get('/invoices', [InvoiceController::class, 'index'])->name('invoices.index');
+        Route::post('/invoices', [InvoiceController::class, 'store'])->name('invoices.store');
+        Route::get('/invoices/{invoice}', [InvoiceController::class, 'show'])->name('invoices.show');
+        Route::patch('/invoices/{invoice}/payment', [InvoiceController::class, 'updatePaymentStatus'])->name('invoices.payment');
+
+        // Vehicles & Trailers Fleet Directory
         Route::get('/vehicles', [VehicleController::class, 'index'])->name('vehicles.index');
         Route::post('/vehicles', [VehicleController::class, 'store'])->name('vehicles.store');
         Route::get('/vehicles/{vehicle}', [VehicleController::class, 'show'])->name('vehicles.show');
@@ -90,15 +119,29 @@ Route::middleware('auth')->group(function () {
         Route::post('/vehicles/{vehicle}/trailers', [VehicleController::class, 'storeTrailer'])->name('vehicles.trailers.store');
         Route::post('/trailers/{trailer}/financial-records', [VehicleController::class, 'storeTrailerFinancialRecord'])->name('trailers.financial-records.store');
 
-        // Dispatchers Directory, Access Control, Assignments & Separate Effective-Dated Pay
+        // Dispatchers Directory & Unified Profile + Access Authorization
         Route::get('/dispatchers', [DispatcherController::class, 'index'])->name('dispatchers.index');
         Route::get('/dispatchers/{dispatcher}', [DispatcherController::class, 'show'])->name('dispatchers.show');
+        Route::patch('/dispatchers/{dispatcher}', [DispatcherController::class, 'update'])->name('dispatchers.update');
+        Route::delete('/dispatchers/{dispatcher}', [DispatcherController::class, 'destroy'])->name('dispatchers.destroy');
+        Route::patch('/dispatchers/{dispatcher}/status', [DispatcherController::class, 'updateStatus'])->name('dispatchers.status');
         Route::patch('/dispatchers/{dispatcher}/permissions', [DispatcherController::class, 'updatePermissions'])->name('dispatchers.permissions');
         Route::post('/dispatchers/{dispatcher}/account', [DispatcherController::class, 'manageAccount'])->name('dispatchers.account');
         Route::post('/dispatchers/{dispatcher}/payment-agreements', [DispatcherController::class, 'storePaymentAgreement'])->name('dispatchers.payment-agreements.store');
         Route::post('/dispatchers/{dispatcher}/assignments', [DispatcherController::class, 'storeAssignment'])->name('dispatchers.assignments.store');
         Route::patch('/dispatchers/{dispatcher}/assignments/{assignment}/end', [DispatcherController::class, 'endAssignment'])->name('dispatchers.assignments.end');
     });
+});
+
+// Driver Portal (Strictly scoped to the authenticated driver's own records ONLY)
+Route::middleware(['auth', 'role:driver'])->prefix('driver')->name('driver.portal.')->group(function () {
+    Route::get('/portal', [DriverPortalController::class, 'index'])->name('index');
+    Route::post('/portal/credentials', [DriverPortalController::class, 'updateCredentials'])->name('credentials');
+    Route::post('/portal/documents', [DriverPortalController::class, 'uploadDocument'])->name('documents.upload');
+    Route::post('/portal/expenses', [DriverPortalController::class, 'storeExpense'])->name('expenses.store');
+    Route::get('/portal/invoices/{invoice}', [DriverPortalController::class, 'showInvoice'])->name('invoices.show');
+    Route::post('/portal/messages', [DriverPortalController::class, 'sendMessage'])->name('messages.store');
+    Route::post('/portal/notifications/read', [DriverPortalController::class, 'markNotificationsRead'])->name('notifications.read');
 });
 
 require __DIR__.'/auth.php';

@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Models\AuthActivityLog;
+use App\Models\User;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -12,34 +14,26 @@ use Illuminate\Validation\ValidationException;
 
 class LoginRequest extends FormRequest
 {
-    /**
-     * The resolved rate limiting throttle key.
-     */
     protected ?string $throttleKey = null;
 
-    /**
-     * Determine if the user is authorized to make this request.
-     */
     public function authorize(): bool
     {
         return true;
     }
 
     /**
-     * Get the validation rules that apply to the request.
-     *
      * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
         return [
-            'email' => ['required', 'string', 'email'],
+            'email' => ['required', 'string'], // Accepts either Email OR Username
             'password' => ['required', 'string'],
         ];
     }
 
     /**
-     * Attempt to authenticate the request's credentials.
+     * Attempt authentication using either email or username, enforcing suspension & logging auth activity.
      *
      * @throws ValidationException
      */
@@ -47,22 +41,61 @@ class LoginRequest extends FormRequest
     {
         $this->ensureIsNotRateLimited();
 
-        if (! Auth::attempt($this->only('email', 'password'), $this->boolean('remember'))) {
+        $identifier = trim((string) $this->input('email'));
+        $field = filter_var($identifier, FILTER_VALIDATE_EMAIL) ? 'email' : 'username';
+        $normalized = $field === 'email' ? strtolower($identifier) : $identifier;
+
+        $candidate = User::where($field, $normalized)->first();
+
+        if ($candidate && $candidate->is_suspended) {
+            AuthActivityLog::logEvent(
+                userId: $candidate->id,
+                identifier: $identifier,
+                eventType: 'login_failed',
+                notes: 'Blocked login attempt on suspended account',
+                performedBy: $candidate->id,
+            );
+
+            throw ValidationException::withMessages([
+                'email' => 'Your account has been suspended or deactivated. Please contact Wright Finder Trans Admin.',
+            ]);
+        }
+
+        if (! Auth::attempt([$field => $normalized, 'password' => (string) $this->input('password')], $this->boolean('remember'))) {
             RateLimiter::hit($this->throttleKey());
+
+            AuthActivityLog::logEvent(
+                userId: $candidate?->id,
+                identifier: $identifier,
+                eventType: 'login_failed',
+                notes: 'Invalid credentials',
+                performedBy: $candidate?->id,
+            );
 
             throw ValidationException::withMessages([
                 'email' => trans('auth.failed'),
             ]);
         }
 
+        $user = Auth::user();
+        if ($user) {
+            $user->forceFill([
+                'last_login_at' => now(),
+                'last_login_ip' => $this->ip(),
+            ])->save();
+
+            AuthActivityLog::logEvent(
+                userId: $user->id,
+                identifier: $identifier,
+                eventType: 'login_success',
+                notes: "Signed in via {$field}",
+                performedBy: $user->id,
+            );
+        }
+
         RateLimiter::clear($this->throttleKey());
     }
 
-    /**
-     * Ensure the login request is not rate limited.
-     *
-     * @throws ValidationException
-     */
     public function ensureIsNotRateLimited(): void
     {
         if (! RateLimiter::tooManyAttempts($this->throttleKey(), 5)) {
@@ -81,23 +114,12 @@ class LoginRequest extends FormRequest
         ]);
     }
 
-    /**
-     * Get the rate limiting throttle key for the request.
-     */
     public function throttleKey(): string
     {
         if ($this->throttleKey !== null) {
             return $this->throttleKey;
         }
 
-        $email = $this->input('email');
-
-        $user = is_string($email) && $email !== ''
-            ? Auth::getProvider()->retrieveByCredentials(['email' => $email])
-            : null;
-
-        return $this->throttleKey = $user
-            ? 'user:'.$user->getAuthIdentifier().'|'.$this->ip()
-            : Str::transliterate(Str::lower($this->string('email')).'|'.$this->ip());
+        return $this->throttleKey = Str::transliterate(Str::lower($this->string('email')).'|'.$this->ip());
     }
 }

@@ -97,16 +97,16 @@ export default function Login({
                             htmlFor="email"
                             className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-300"
                         >
-                            Email Address
+                            Email Address or Username
                         </label>
                         <input
                             id="email"
-                            type="email"
+                            type="text"
                             name="email"
                             value={data.email}
                             autoComplete="username"
                             autoFocus
-                            placeholder="name@wrightfindertrans.com"
+                            placeholder="name@wrightfindertrans.com or username"
                             onChange={(e) => setData("email", e.target.value)}
                             className="block w-full rounded-xl border border-slate-700 bg-slate-800/90 px-4 py-3 text-sm text-white placeholder-slate-500 transition focus:border-vivid-red focus:outline-none focus:ring-2 focus:ring-vivid-red/40"
                         />

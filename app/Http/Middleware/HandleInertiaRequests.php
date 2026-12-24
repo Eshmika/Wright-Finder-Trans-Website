@@ -2,31 +2,19 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\PortalNotification;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
 {
-    /**
-     * The root template that is loaded on the first page visit.
-     *
-     * @var string
-     */
     protected $rootView = 'app';
 
-    /**
-     * Determine the current asset version.
-     */
     public function version(Request $request): ?string
     {
         return parent::version($request);
     }
 
-    /**
-     * Define the props that are shared by default.
-     *
-     * @return array<string, mixed>
-     */
     public function share(Request $request): array
     {
         $user = $request->user();
@@ -37,10 +25,17 @@ class HandleInertiaRequests extends Middleware
                 'user' => $user ? [
                     'id' => $user->id,
                     'name' => $user->name,
+                    'username' => $user->username,
                     'email' => $user->email,
                     'role' => $user->role ?? 'admin',
                     'is_admin' => $user->isAdmin(),
+                    'is_driver' => $user->isDriver(),
+                    'is_dispatcher' => $user->isDispatcher(),
+                    'must_change_password' => (bool) $user->must_change_password,
                     'permissions' => $user->permissions ?? [],
+                    'unread_notifications' => PortalNotification::where('user_id', $user->id)
+                        ->whereNull('read_at')
+                        ->count(),
                 ] : null,
             ],
             'flash' => [
