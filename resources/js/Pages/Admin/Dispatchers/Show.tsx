@@ -160,7 +160,7 @@ export default function DispatcherShow({
                             <div className="space-y-2 text-xs">
                                 {dispatcher.payment_agreements.map((ag: any) => (
                                     <div key={ag.id} className="p-3.5 rounded-2xl border border-slate-200 flex flex-wrap justify-between gap-2">
-                                        <div>
+                                        <div className="text-slate-900">
                                             <strong className="text-slate-900">{paymentMethods[ag.payment_method] || ag.payment_method}</strong> &bull;{" "}
                                             <strong>{ag.rate_amount}</strong> ({ag.payment_frequency})
                                             {ag.effective_date && <span className="text-slate-500"> &bull; Effective: {ag.effective_date}</span>}

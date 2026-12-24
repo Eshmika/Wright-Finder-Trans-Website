@@ -78,7 +78,7 @@ class Company extends Model
             [
                 'legal_name' => 'Wright Finder Trans LLC',
                 'dba_name' => 'WFT',
-                'email' => 'dispatch@wrightfindertrans.com',
+                'email' => 'contact@wrightfindertrans.com',
                 'phone' => '(404) 555-0100',
                 'address' => 'Wright Finder Trans LLC Headquarters, Georgia, USA',
                 'owner_full_name' => 'Wright Finder Trans LLC',

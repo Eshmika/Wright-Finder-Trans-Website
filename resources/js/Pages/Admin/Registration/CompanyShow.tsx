@@ -261,8 +261,8 @@ export default function CompanyShow({
                             </p>
                         </div>
                         <div className="p-6 grid grid-cols-1 lg:grid-cols-3 gap-5 text-xs">
-                            <div className="rounded-2xl border border-slate-200 p-4 space-y-1.5">
-                                <div className="text-[11px] font-extrabold uppercase text-dark-blue">WFT Service Fees</div>
+                            <div className="rounded-2xl border border-slate-200 p-4 space-y-1.5 text-dark-blue">
+                                <div className="text-[11px] font-extrabold uppercase">WFT Service Fees</div>
                                 {agreement ? (
                                     <>
                                         <div>Dispatching: <strong>{agreement.dispatching_enabled ? `${agreement.dispatching_rate_amount || "TBD"} (${agreement.dispatching_pricing_type === "percentage" ? "%" : "$"} / ${agreement.dispatching_billing_frequency})` : "Not selected"}</strong></div>
