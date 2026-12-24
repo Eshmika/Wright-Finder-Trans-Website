@@ -8,6 +8,7 @@ use App\Models\Dispatcher;
 use App\Models\DispatcherAssignment;
 use App\Models\DispatcherPaymentAgreement;
 use App\Models\Driver;
+use App\Models\User;
 use App\Models\Vehicle;
 use App\Services\GoogleDriveService;
 use Illuminate\Http\RedirectResponse;
@@ -184,5 +185,54 @@ class DispatcherController extends Controller
         ]);
 
         return back()->with('success', 'Assignment ended. Historical record preserved.');
+    }
+
+    /**
+     * Create a portal login account for a dispatcher or reset their password (Admin only).
+     */
+    public function manageAccount(Request $request, Dispatcher $dispatcher): RedirectResponse
+    {
+        abort_unless($request->user()?->isAdmin(), 403, 'Only an authorized Admin can manage dispatcher login accounts.');
+
+        $validated = $request->validate([
+            'password' => ['required', 'string', 'min:8', 'max:100'],
+        ]);
+
+        $email = strtolower(trim($dispatcher->email));
+
+        if ($dispatcher->user) {
+            $dispatcher->user->update([
+                'email' => $email,
+                'password' => $validated['password'],
+                'role' => $dispatcher->user->isAdmin() ? 'admin' : 'dispatcher',
+                'permissions' => $dispatcher->permissions ?? [],
+                'email_verified_at' => $dispatcher->user->email_verified_at ?? now(),
+            ]);
+
+            return back()->with('success', "Dispatcher login password updated for {$email}. They can now sign in at /login.");
+        }
+
+        $existingUser = User::where('email', $email)->first();
+        if ($existingUser) {
+            $existingUser->update([
+                'password' => $validated['password'],
+                'role' => $existingUser->isAdmin() ? 'admin' : 'dispatcher',
+                'permissions' => $dispatcher->permissions ?? [],
+                'email_verified_at' => $existingUser->email_verified_at ?? now(),
+            ]);
+            $dispatcher->update(['user_id' => $existingUser->id]);
+        } else {
+            $newUser = User::create([
+                'name' => $dispatcher->full_legal_name,
+                'email' => $email,
+                'password' => $validated['password'],
+                'role' => 'dispatcher',
+                'permissions' => $dispatcher->permissions ?? [],
+                'email_verified_at' => now(),
+            ]);
+            $dispatcher->update(['user_id' => $newUser->id]);
+        }
+
+        return back()->with('success', "Dispatcher portal login account created for {$email}. They can now sign in at /login.");
     }
 }

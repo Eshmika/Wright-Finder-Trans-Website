@@ -94,6 +94,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/dispatchers', [DispatcherController::class, 'index'])->name('dispatchers.index');
         Route::get('/dispatchers/{dispatcher}', [DispatcherController::class, 'show'])->name('dispatchers.show');
         Route::patch('/dispatchers/{dispatcher}/permissions', [DispatcherController::class, 'updatePermissions'])->name('dispatchers.permissions');
+        Route::post('/dispatchers/{dispatcher}/account', [DispatcherController::class, 'manageAccount'])->name('dispatchers.account');
         Route::post('/dispatchers/{dispatcher}/payment-agreements', [DispatcherController::class, 'storePaymentAgreement'])->name('dispatchers.payment-agreements.store');
         Route::post('/dispatchers/{dispatcher}/assignments', [DispatcherController::class, 'storeAssignment'])->name('dispatchers.assignments.store');
         Route::patch('/dispatchers/{dispatcher}/assignments/{assignment}/end', [DispatcherController::class, 'endAssignment'])->name('dispatchers.assignments.end');
