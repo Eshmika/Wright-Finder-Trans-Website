@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Company extends Model
 {
@@ -31,8 +32,18 @@ class Company extends Model
         'owner_full_name',
         'usdot_number',
         'mc_number',
+        'is_wft_company',
+        'registration_type',
         'registration_status',
         'created_by',
+        'approved_by',
+        'approved_at',
+        'rejection_reason',
+    ];
+
+    protected $casts = [
+        'is_wft_company' => 'boolean',
+        'approved_at' => 'datetime',
     ];
 
     protected static function booted(): void
@@ -51,9 +62,45 @@ class Company extends Model
         return 'WFT-CO-'.str_pad((string) $lastId, 5, '0', STR_PAD_LEFT);
     }
 
+    /**
+     * Find or automatically create the Wright Finder Trans LLC system carrier profile.
+     * Used when registering under "Register with WFT" so WFT info is never re-entered.
+     */
+    public static function findOrCreateWftCompany(?int $userId = null): self
+    {
+        $existing = self::where('is_wft_company', true)->first();
+        if ($existing) {
+            return $existing;
+        }
+
+        return self::firstOrCreate(
+            ['usdot_number' => 'WFT-CARRIER-001'],
+            [
+                'legal_name' => 'Wright Finder Trans LLC',
+                'dba_name' => 'WFT',
+                'email' => 'dispatch@wrightfindertrans.com',
+                'phone' => '(404) 555-0100',
+                'address' => 'Wright Finder Trans LLC Headquarters, Georgia, USA',
+                'owner_full_name' => 'Wright Finder Trans LLC',
+                'mc_number' => 'WFT-MC-001',
+                'is_wft_company' => true,
+                'registration_type' => 'wft',
+                'registration_status' => 'Approved',
+                'created_by' => $userId,
+                'approved_by' => $userId,
+                'approved_at' => now(),
+            ]
+        );
+    }
+
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function approver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'approved_by');
     }
 
     public function documents(): HasMany
@@ -66,9 +113,39 @@ class Company extends Model
         return $this->hasMany(Driver::class);
     }
 
+    public function ownerDriver(): HasOne
+    {
+        return $this->hasOne(Driver::class, 'owner_company_id');
+    }
+
     public function vehicles(): HasMany
     {
         return $this->hasMany(Vehicle::class);
+    }
+
+    public function trailers(): HasMany
+    {
+        return $this->hasMany(Trailer::class);
+    }
+
+    public function serviceAgreements(): HasMany
+    {
+        return $this->hasMany(CompanyServiceAgreement::class)->latest();
+    }
+
+    public function activeServiceAgreement(): HasOne
+    {
+        return $this->hasOne(CompanyServiceAgreement::class)->where('is_active', true)->latestOfMany();
+    }
+
+    public function expensePreferences(): HasMany
+    {
+        return $this->hasMany(CompanyExpensePreference::class)->where('is_active', true);
+    }
+
+    public function dispatcherAssignments(): HasMany
+    {
+        return $this->hasMany(DispatcherAssignment::class)->latest('assigned_at');
     }
 
     public function assignments(): HasMany
@@ -87,6 +164,10 @@ class Company extends Model
      */
     public function syncRegistrationStatus(): void
     {
+        if ($this->is_wft_company) {
+            return;
+        }
+
         $docs = $this->documents()->get()->keyBy('document_type');
 
         $hasMissingRequired = false;
@@ -108,7 +189,7 @@ class Company extends Model
 
         if ($hasMissingRequired || $hasRejected) {
             $this->registration_status = 'Pending Documents';
-        } elseif ($allRequiredApproved) {
+        } elseif ($allRequiredApproved && $this->approved_at) {
             $this->registration_status = 'Approved';
         } else {
             $this->registration_status = 'Pending Review';

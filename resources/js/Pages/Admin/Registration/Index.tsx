@@ -13,7 +13,7 @@ interface CompanySummary {
     registration_status: string;
     drivers_count: number;
     vehicles_count: number;
-    documents: { id: number; document_type: string; status: string }[];
+    trailers_count?: number;
 }
 
 interface DriverSummary {
@@ -33,19 +33,60 @@ interface DriverSummary {
     } | null;
 }
 
+interface VehicleSummary {
+    id: number;
+    vehicle_uid: string;
+    unit_number?: string | null;
+    vehicle_type: string;
+    year: number;
+    make: string;
+    model: string;
+    ownership_type: string;
+    ownership_scope: string;
+    status: string;
+    company?: { id: number; legal_name: string } | null;
+    trailers?: any[];
+}
+
+interface DispatcherSummary {
+    id: number;
+    dispatcher_uid: string;
+    full_legal_name: string;
+    email: string;
+    management_level: string;
+    registration_status: string;
+    active_assignments_count: number;
+}
+
+interface DraftItem {
+    id: number;
+    draft_uid: string;
+    registration_type: string;
+    title: string;
+    current_step: number;
+    updated_at: string;
+}
+
 interface Props {
     companies: CompanySummary[];
     drivers: DriverSummary[];
+    vehicles: VehicleSummary[];
+    dispatchers: DispatcherSummary[];
+    drafts: DraftItem[];
     stats: {
         companies: number;
         drivers: number;
         vehicles: number;
+        trailers: number;
+        dispatchers: number;
+        pending_reviews: number;
         pending_documents: number;
     };
     googleDrive: {
         configured: boolean;
         folder_url: string;
     };
+    flashSuccess?: string | null;
 }
 
 type RegistrationOptionId = "business" | "driver" | "wft" | "dispatcher";
@@ -55,7 +96,6 @@ const REGISTRATION_OPTIONS: {
     title: string;
     subtitle: string;
     description: string;
-    badge?: string;
     routeName: string;
 }[] = [
     {
@@ -63,7 +103,7 @@ const REGISTRATION_OPTIONS: {
         title: "Register a Trucking Business",
         subtitle: "Own USDOT / MC Authority",
         description:
-            "Create one unique company profile with USDOT/MC documents and add vehicles or multiple drivers anytime.",
+            "Full 6-step onboarding: Business Info, Documents, Vehicle & Trailer Registration, Initial Drivers, Payment Options, and Review.",
         routeName: "admin.registration.business.create",
     },
     {
@@ -71,16 +111,15 @@ const REGISTRATION_OPTIONS: {
         title: "Register as a Driver",
         subtitle: "CDL & Non-CDL Profiles",
         description:
-            "Join an existing registered company or save a permanent driver profile to connect to a company later.",
+            "Join an existing registered company or save a permanent driver profile with CDL checks, documents, and payment setup.",
         routeName: "admin.registration.driver.create",
     },
     {
         id: "wft",
         title: "Register with WFT",
-        subtitle: "Under WFT Carrier Authority",
+        subtitle: "Under WFT Carrier Authority / Fleet",
         description:
-            "For truck owners operating under WFT’s carrier authority or registering a WFT fleet vehicle.",
-        badge: "Next Phase",
+            "Operate your own truck under WFT's carrier authority, or register a WFT-owned vehicle (with or without a driver).",
         routeName: "admin.registration.wft.create",
     },
     {
@@ -88,8 +127,7 @@ const REGISTRATION_OPTIONS: {
         title: "Register as a Dispatcher",
         subtitle: "Fleet & Load Coordination",
         description:
-            "For dispatchers managing assigned vehicles, load scheduling, and daily dispatch operations.",
-        badge: "Next Phase",
+            "Create a unique dispatcher profile with separate payment agreement, vehicle/driver assignments, and Admin-controlled permissions.",
         routeName: "admin.registration.dispatcher.create",
     },
 ];
@@ -105,17 +143,31 @@ function statusBadge(status: string) {
     return map[status] || "bg-slate-100 text-slate-700 border-slate-200";
 }
 
+function draftResumeHref(d: DraftItem): string {
+    const map: Record<string, string> = {
+        trucking_business: route("admin.registration.business.create"),
+        driver: route("admin.registration.driver.create"),
+        wft: route("admin.registration.wft.create"),
+        dispatcher: route("admin.registration.dispatcher.create"),
+    };
+    return `${map[d.registration_type] || route("admin.registration.index")}?draft=${d.id}`;
+}
+
 export default function RegistrationIndex({
     companies,
     drivers,
+    vehicles,
+    dispatchers,
+    drafts,
     stats,
     googleDrive,
+    flashSuccess,
 }: Props) {
     const [selectedType, setSelectedType] =
         useState<RegistrationOptionId>("business");
-    const [directoryTab, setDirectoryTab] = useState<"companies" | "drivers">(
-        "companies",
-    );
+    const [directoryTab, setDirectoryTab] = useState<
+        "companies" | "drivers" | "vehicles" | "dispatchers"
+    >("companies");
 
     const selectedOption = REGISTRATION_OPTIONS.find(
         (o) => o.id === selectedType,
@@ -167,86 +219,112 @@ export default function RegistrationIndex({
                             </span>
                         </h2>
                         <p className="text-xs text-slate-500 mt-0.5">
-                            Start a new onboarding workflow or manage registered trucking businesses, drivers, and compliance documents.
+                            Start a new onboarding workflow, resume saved drafts, or review pending submissions.
                         </p>
                     </div>
 
-                    <a
-                        href={googleDrive.folder_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-2 bg-white border border-slate-200 px-4 py-2 rounded-xl shadow-sm text-xs font-bold text-slate-700 hover:border-vivid-red/40 hover:text-vivid-red transition self-start sm:self-auto"
-                    >
-                        <span
-                            className={`w-2 h-2 rounded-full ${googleDrive.configured ? "bg-emerald-500" : "bg-amber-400"}`}
-                        />
-                        <span>Google Drive Folder</span>
-                        <svg className="w-3.5 h-3.5 opacity-60" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
-                        </svg>
-                    </a>
+                    <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                        <Link
+                            href={route("admin.registration.reviews.index")}
+                            className="inline-flex items-center gap-2 bg-dark-blue hover:bg-dark-purple text-white px-4 py-2 rounded-xl shadow-sm text-xs font-bold transition"
+                        >
+                            <span>Admin Review Queue</span>
+                            {stats.pending_reviews > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-vivid-red text-white text-[10px] font-black">
+                                    {stats.pending_reviews}
+                                </span>
+                            )}
+                        </Link>
+                        <a
+                            href={googleDrive.folder_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-2 bg-white border border-slate-200 px-4 py-2 rounded-xl shadow-sm text-xs font-bold text-slate-700 hover:border-vivid-red/40 hover:text-vivid-red transition"
+                        >
+                            <span
+                                className={`w-2 h-2 rounded-full ${googleDrive.configured ? "bg-emerald-500" : "bg-amber-400"}`}
+                            />
+                            <span>Google Drive</span>
+                        </a>
+                    </div>
                 </div>
             }
         >
             <Head title="Registration - Wright Finder Trans" />
 
             <div className="max-w-7xl mx-auto space-y-6">
+                {flashSuccess && (
+                    <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800">
+                        {flashSuccess}
+                    </div>
+                )}
+
                 {/* KPI Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
                     {[
-                        {
-                            label: "Registered Companies",
-                            value: stats.companies,
-                            bg: "bg-dark-purple/10",
-                            text: "text-dark-purple",
-                            icon: "M3.75 21h16.5M4.5 3h15M5.25 3v18m13.5-18v18",
-                        },
-                        {
-                            label: "Registered Drivers",
-                            value: stats.drivers,
-                            bg: "bg-dark-blue/10",
-                            text: "text-dark-blue",
-                            icon: "M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0",
-                        },
-                        {
-                            label: "Active Vehicles",
-                            value: stats.vehicles,
-                            bg: "bg-emerald-50",
-                            text: "text-emerald-600",
-                            icon: "M8.25 18.75a1.5 1.5 0 01-3 0m12 0a1.5 1.5 0 01-3 0M3 13.5h18",
-                        },
-                        {
-                            label: "Pending Documents",
-                            value: stats.pending_documents,
-                            bg: "bg-rose-50",
-                            text: "text-vivid-red",
-                            icon: "M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z",
-                        },
+                        { label: "Companies", value: stats.companies, text: "text-dark-purple" },
+                        { label: "Drivers", value: stats.drivers, text: "text-dark-blue" },
+                        { label: "Vehicles / Trailers", value: `${stats.vehicles} / ${stats.trailers}`, text: "text-emerald-600" },
+                        { label: "Dispatchers", value: stats.dispatchers, text: "text-purple" },
+                        { label: "Pending Review", value: stats.pending_reviews, text: "text-vivid-red" },
                     ].map((item) => (
                         <div
                             key={item.label}
-                            className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm flex items-center justify-between gap-4"
+                            className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-sm"
                         >
-                            <div>
-                                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                                    {item.label}
-                                </p>
-                                <p className={`text-3xl font-black mt-1 ${item.text}`}>
-                                    {item.value}
-                                </p>
-                            </div>
-                            <div className={`w-12 h-12 rounded-2xl ${item.bg} ${item.text} flex items-center justify-center shrink-0`}>
-                                <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-                                    <path strokeLinecap="round" strokeLinejoin="round" d={item.icon} />
-                                </svg>
-                            </div>
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                {item.label}
+                            </p>
+                            <p className={`text-2xl font-black mt-1 ${item.text}`}>
+                                {item.value}
+                            </p>
                         </div>
                     ))}
                 </div>
 
+                {/* Saved Drafts (Save for Later) */}
+                {drafts.length > 0 && (
+                    <div className="bg-white border border-amber-200 rounded-3xl shadow-sm overflow-hidden">
+                        <div className="bg-amber-50 px-6 py-3.5 border-b border-amber-200 flex items-center justify-between">
+                            <div>
+                                <h3 className="text-xs font-extrabold uppercase tracking-wider text-amber-900">
+                                    Saved Drafts — Continue Where You Left Off ({drafts.length})
+                                </h3>
+                            </div>
+                        </div>
+                        <div className="p-4 divide-y divide-slate-100">
+                            {drafts.map((d) => (
+                                <div key={d.id} className="py-2.5 px-2 flex flex-wrap items-center justify-between gap-3 text-xs">
+                                    <div>
+                                        <span className="font-extrabold text-dark-purple mr-2">{d.draft_uid}</span>
+                                        <strong className="text-slate-900">{d.title}</strong>
+                                        <span className="text-slate-500 ml-2">
+                                            ({d.registration_type.replace(/_/g, " ")} &bull; Step {d.current_step})
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        <Link
+                                            href={draftResumeHref(d)}
+                                            className="px-3.5 py-1.5 rounded-lg bg-dark-blue hover:bg-dark-purple text-white font-bold"
+                                        >
+                                            Resume Draft &rarr;
+                                        </Link>
+                                        <button
+                                            type="button"
+                                            onClick={() => router.delete(route("admin.registration.drafts.delete", d.id))}
+                                            className="px-3 py-1.5 rounded-lg border border-rose-200 text-vivid-red hover:bg-rose-50 font-bold"
+                                        >
+                                            Delete
+                                        </button>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
                 {/* Choose Registration Type Panel */}
                 <div className="bg-white border border-slate-200/80 rounded-3xl shadow-sm overflow-hidden">
-                    {/* Navy Top Banner */}
                     <div className="bg-dark-blue px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <div className="flex items-center gap-3">
                             <div className="w-9 h-9 rounded-xl bg-white/10 text-white flex items-center justify-center shrink-0">
@@ -268,7 +346,6 @@ export default function RegistrationIndex({
                         </span>
                     </div>
 
-                    {/* 2x2 Aligned Option Grid */}
                     <div className="p-6 sm:p-8">
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             {REGISTRATION_OPTIONS.map((option) => {
@@ -296,16 +373,9 @@ export default function RegistrationIndex({
                                                     {renderOptionIcon(option.id, active)}
                                                 </div>
                                                 <div>
-                                                    <div className="flex items-center gap-2 flex-wrap">
-                                                        <span className="text-sm font-extrabold text-slate-900">
-                                                            {option.title}
-                                                        </span>
-                                                        {option.badge && (
-                                                            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200">
-                                                                {option.badge}
-                                                            </span>
-                                                        )}
-                                                    </div>
+                                                    <span className="text-sm font-extrabold text-slate-900">
+                                                        {option.title}
+                                                    </span>
                                                     <div className="text-[11px] font-semibold text-dark-blue/80 mt-0.5">
                                                         {option.subtitle}
                                                     </div>
@@ -319,9 +389,7 @@ export default function RegistrationIndex({
                                                         : "border-slate-300 bg-white"
                                                 }`}
                                             >
-                                                {active && (
-                                                    <span className="w-2 h-2 rounded-full bg-white" />
-                                                )}
+                                                {active && <span className="w-2 h-2 rounded-full bg-white" />}
                                             </div>
                                         </div>
 
@@ -333,7 +401,6 @@ export default function RegistrationIndex({
                             })}
                         </div>
 
-                        {/* Footer Action Bar */}
                         <div className="mt-6 pt-5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                             <div className="text-xs text-slate-500">
                                 Selected workflow:{" "}
@@ -358,114 +425,94 @@ export default function RegistrationIndex({
 
                 {/* Registered Profiles Directory */}
                 <div className="bg-white border border-slate-200/80 rounded-3xl shadow-sm overflow-hidden">
-                    <div className="px-6 py-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="px-6 py-5 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                         <div>
                             <h3 className="text-base font-extrabold text-slate-900">
-                                Registered Profiles &amp; Document Review
+                                Registered Profiles Directory
                             </h3>
                             <p className="text-xs text-slate-500 mt-0.5">
-                                Open any company or driver profile to review documents, send upload links, or assign vehicles.
+                                Open any company, driver, vehicle, or dispatcher profile without restarting registration.
                             </p>
                         </div>
 
-                        <div className="inline-flex rounded-xl bg-slate-100 p-1 self-start sm:self-auto">
-                            <button
-                                type="button"
-                                onClick={() => setDirectoryTab("companies")}
-                                className={`px-4 py-1.5 rounded-lg text-xs font-bold transition ${
-                                    directoryTab === "companies"
-                                        ? "bg-white text-dark-blue shadow-sm"
-                                        : "text-slate-500 hover:text-slate-800"
-                                }`}
-                            >
-                                Companies ({companies.length})
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setDirectoryTab("drivers")}
-                                className={`px-4 py-1.5 rounded-lg text-xs font-bold transition ${
-                                    directoryTab === "drivers"
-                                        ? "bg-white text-dark-blue shadow-sm"
-                                        : "text-slate-500 hover:text-slate-800"
-                                }`}
-                            >
-                                Drivers ({drivers.length})
-                            </button>
+                        <div className="inline-flex flex-wrap rounded-xl bg-slate-100 p-1 self-start">
+                            {[
+                                { id: "companies" as const, label: `Companies (${companies.length})` },
+                                { id: "drivers" as const, label: `Drivers (${drivers.length})` },
+                                { id: "vehicles" as const, label: `Vehicles (${vehicles.length})` },
+                                { id: "dispatchers" as const, label: `Dispatchers (${dispatchers.length})` },
+                            ].map((t) => (
+                                <button
+                                    key={t.id}
+                                    type="button"
+                                    onClick={() => setDirectoryTab(t.id)}
+                                    className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                                        directoryTab === t.id
+                                            ? "bg-white text-dark-blue shadow-sm"
+                                            : "text-slate-500 hover:text-slate-800"
+                                    }`}
+                                >
+                                    {t.label}
+                                </button>
+                            ))}
                         </div>
                     </div>
 
-                    <div className="p-6">
-                        {directoryTab === "companies" ? (
+                    <div className="p-6 overflow-x-auto">
+                        {directoryTab === "companies" && (
                             companies.length === 0 ? (
-                                <div className="py-10 text-center">
-                                    <p className="text-sm font-bold text-slate-600">No trucking companies registered yet</p>
-                                    <p className="text-xs text-slate-400 mt-1">
-                                        Select “Register a Trucking Business” above and click Continue to create your first company profile.
-                                    </p>
-                                </div>
+                                <p className="py-10 text-center text-xs text-slate-400">No trucking companies registered yet.</p>
                             ) : (
-                                <div className="overflow-x-auto">
-                                    <table className="w-full text-left text-xs">
-                                        <thead>
-                                            <tr className="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                                                <th className="py-3 pr-4">Company ID</th>
-                                                <th className="py-3 pr-4">Company &amp; Owner</th>
-                                                <th className="py-3 pr-4">USDOT / MC</th>
-                                                <th className="py-3 pr-4">Connected</th>
-                                                <th className="py-3 pr-4">Status</th>
-                                                <th className="py-3 text-right">Action</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-slate-100">
-                                            {companies.map((c) => (
-                                                <tr key={c.id} className="hover:bg-slate-50/70 transition">
-                                                    <td className="py-3.5 pr-4 font-extrabold text-dark-purple whitespace-nowrap">
-                                                        {c.company_uid}
-                                                    </td>
-                                                    <td className="py-3.5 pr-4">
-                                                        <div className="font-bold text-slate-900">{c.legal_name}</div>
-                                                        <div className="text-[11px] text-slate-500">{c.owner_full_name}</div>
-                                                    </td>
-                                                    <td className="py-3.5 pr-4 whitespace-nowrap text-slate-700">
-                                                        <div className="font-semibold">USDOT #{c.usdot_number}</div>
-                                                        {c.mc_number && (
-                                                            <div className="text-[11px] text-slate-400">MC #{c.mc_number}</div>
-                                                        )}
-                                                    </td>
-                                                    <td className="py-3.5 pr-4 whitespace-nowrap text-slate-600">
-                                                        {c.drivers_count} Drivers &bull; {c.vehicles_count} Vehicles
-                                                    </td>
-                                                    <td className="py-3.5 pr-4 whitespace-nowrap">
-                                                        <span className={`inline-flex px-2.5 py-1 rounded-full text-[11px] font-bold border ${statusBadge(c.registration_status)}`}>
-                                                            {c.registration_status}
-                                                        </span>
-                                                    </td>
-                                                    <td className="py-3.5 text-right whitespace-nowrap">
-                                                        <Link
-                                                            href={route("admin.companies.show", c.id)}
-                                                            className="inline-flex items-center px-3.5 py-1.5 rounded-lg bg-dark-blue hover:bg-dark-purple text-white text-xs font-bold transition"
-                                                        >
-                                                            Manage
-                                                        </Link>
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            )
-                        ) : drivers.length === 0 ? (
-                            <div className="py-10 text-center">
-                                <p className="text-sm font-bold text-slate-600">No drivers registered yet</p>
-                                <p className="text-xs text-slate-400 mt-1">
-                                    Select “Register as a Driver” above and click Continue to register a driver profile.
-                                </p>
-                            </div>
-                        ) : (
-                            <div className="overflow-x-auto">
                                 <table className="w-full text-left text-xs">
                                     <thead>
-                                        <tr className="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                                        <tr className="border-b border-slate-200 text-[11px] font-bold uppercase text-slate-400">
+                                            <th className="py-3 pr-4">Company ID</th>
+                                            <th className="py-3 pr-4">Company &amp; Owner</th>
+                                            <th className="py-3 pr-4">USDOT / MC</th>
+                                            <th className="py-3 pr-4">Connected</th>
+                                            <th className="py-3 pr-4">Status</th>
+                                            <th className="py-3 text-right">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                        {companies.map((c) => (
+                                            <tr key={c.id} className="hover:bg-slate-50/70">
+                                                <td className="py-3.5 pr-4 font-extrabold text-dark-purple whitespace-nowrap">{c.company_uid}</td>
+                                                <td className="py-3.5 pr-4">
+                                                    <div className="font-bold text-slate-900">{c.legal_name}</div>
+                                                    <div className="text-[11px] text-slate-500">{c.owner_full_name}</div>
+                                                </td>
+                                                <td className="py-3.5 pr-4 text-slate-700 whitespace-nowrap">
+                                                    <div className="font-semibold">USDOT #{c.usdot_number}</div>
+                                                    {c.mc_number && <div className="text-[11px] text-slate-400">MC #{c.mc_number}</div>}
+                                                </td>
+                                                <td className="py-3.5 pr-4 text-slate-600 whitespace-nowrap">
+                                                    {c.drivers_count} Drivers &bull; {c.vehicles_count} Vehicles{c.trailers_count ? ` • ${c.trailers_count} Trailers` : ""}
+                                                </td>
+                                                <td className="py-3.5 pr-4 whitespace-nowrap">
+                                                    <span className={`inline-flex px-2.5 py-1 rounded-full text-[11px] font-bold border ${statusBadge(c.registration_status)}`}>
+                                                        {c.registration_status}
+                                                    </span>
+                                                </td>
+                                                <td className="py-3.5 text-right whitespace-nowrap">
+                                                    <Link href={route("admin.companies.show", c.id)} className="px-3.5 py-1.5 rounded-lg bg-dark-blue hover:bg-dark-purple text-white text-xs font-bold">
+                                                        Manage
+                                                    </Link>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            )
+                        )}
+
+                        {directoryTab === "drivers" && (
+                            drivers.length === 0 ? (
+                                <p className="py-10 text-center text-xs text-slate-400">No drivers registered yet.</p>
+                            ) : (
+                                <table className="w-full text-left text-xs">
+                                    <thead>
+                                        <tr className="border-b border-slate-200 text-[11px] font-bold uppercase text-slate-400">
                                             <th className="py-3 pr-4">Driver ID</th>
                                             <th className="py-3 pr-4">Driver</th>
                                             <th className="py-3 pr-4">Company</th>
@@ -477,38 +524,22 @@ export default function RegistrationIndex({
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
                                         {drivers.map((d) => (
-                                            <tr key={d.id} className="hover:bg-slate-50/70 transition">
-                                                <td className="py-3.5 pr-4 font-extrabold text-dark-blue whitespace-nowrap">
-                                                    {d.driver_uid}
-                                                </td>
+                                            <tr key={d.id} className="hover:bg-slate-50/70">
+                                                <td className="py-3.5 pr-4 font-extrabold text-dark-blue whitespace-nowrap">{d.driver_uid}</td>
                                                 <td className="py-3.5 pr-4">
                                                     <div className="font-bold text-slate-900">{d.full_legal_name}</div>
                                                     <div className="text-[11px] text-slate-500">{d.email}</div>
                                                 </td>
-                                                <td className="py-3.5 pr-4 text-slate-700">
-                                                    {d.company ? d.company.legal_name : (
-                                                        <span className="text-amber-600 font-semibold">Connect Later</span>
-                                                    )}
-                                                </td>
-                                                <td className="py-3.5 pr-4 whitespace-nowrap">
-                                                    <span className="font-bold text-slate-800">{d.license_category}</span>
-                                                    {d.license_class && <span className="text-slate-500"> ({d.license_class})</span>}
-                                                </td>
-                                                <td className="py-3.5 pr-4 text-slate-600 whitespace-nowrap">
-                                                    {d.current_vehicle
-                                                        ? `${d.current_vehicle.unit_number || d.current_vehicle.vehicle_uid} (${d.current_vehicle.vehicle_type})`
-                                                        : "Unassigned"}
-                                                </td>
+                                                <td className="py-3.5 pr-4 text-slate-700">{d.company?.legal_name || <span className="text-amber-600 font-semibold">Connect Later</span>}</td>
+                                                <td className="py-3.5 pr-4 whitespace-nowrap font-bold text-slate-800">{d.license_category} ({d.license_class})</td>
+                                                <td className="py-3.5 pr-4 text-slate-600 whitespace-nowrap">{d.current_vehicle ? `${d.current_vehicle.vehicle_uid} (${d.current_vehicle.vehicle_type})` : "Unassigned"}</td>
                                                 <td className="py-3.5 pr-4 whitespace-nowrap">
                                                     <span className={`inline-flex px-2.5 py-1 rounded-full text-[11px] font-bold border ${statusBadge(d.registration_status)}`}>
                                                         {d.registration_status}
                                                     </span>
                                                 </td>
                                                 <td className="py-3.5 text-right whitespace-nowrap">
-                                                    <Link
-                                                        href={route("admin.drivers.show", d.id)}
-                                                        className="inline-flex items-center px-3.5 py-1.5 rounded-lg bg-dark-blue hover:bg-dark-purple text-white text-xs font-bold transition"
-                                                    >
+                                                    <Link href={route("admin.drivers.show", d.id)} className="px-3.5 py-1.5 rounded-lg bg-dark-blue hover:bg-dark-purple text-white text-xs font-bold">
                                                         Manage
                                                     </Link>
                                                 </td>
@@ -516,7 +547,80 @@ export default function RegistrationIndex({
                                         ))}
                                     </tbody>
                                 </table>
-                            </div>
+                            )
+                        )}
+
+                        {directoryTab === "vehicles" && (
+                            vehicles.length === 0 ? (
+                                <p className="py-10 text-center text-xs text-slate-400">No vehicles registered yet.</p>
+                            ) : (
+                                <table className="w-full text-left text-xs">
+                                    <thead>
+                                        <tr className="border-b border-slate-200 text-[11px] font-bold uppercase text-slate-400">
+                                            <th className="py-3 pr-4">Vehicle ID</th>
+                                            <th className="py-3 pr-4">Vehicle</th>
+                                            <th className="py-3 pr-4">Company</th>
+                                            <th className="py-3 pr-4">Ownership</th>
+                                            <th className="py-3 pr-4">Status</th>
+                                            <th className="py-3 text-right">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                        {vehicles.map((v) => (
+                                            <tr key={v.id} className="hover:bg-slate-50/70">
+                                                <td className="py-3.5 pr-4 font-extrabold text-dark-blue whitespace-nowrap">{v.vehicle_uid}</td>
+                                                <td className="py-3.5 pr-4 font-bold text-slate-900">{v.year} {v.make} {v.model} ({v.vehicle_type})</td>
+                                                <td className="py-3.5 pr-4 text-slate-700">{v.company?.legal_name || "—"}</td>
+                                                <td className="py-3.5 pr-4 text-slate-600">{v.ownership_type} ({v.ownership_scope === "wft_owned" ? "WFT" : "Customer"})</td>
+                                                <td className="py-3.5 pr-4"><span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${statusBadge(v.status)}`}>{v.status}</span></td>
+                                                <td className="py-3.5 text-right whitespace-nowrap">
+                                                    <Link href={route("admin.vehicles.show", v.id)} className="px-3.5 py-1.5 rounded-lg bg-dark-blue hover:bg-dark-purple text-white text-xs font-bold">
+                                                        Manage
+                                                    </Link>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            )
+                        )}
+
+                        {directoryTab === "dispatchers" && (
+                            dispatchers.length === 0 ? (
+                                <p className="py-10 text-center text-xs text-slate-400">No dispatchers registered yet.</p>
+                            ) : (
+                                <table className="w-full text-left text-xs">
+                                    <thead>
+                                        <tr className="border-b border-slate-200 text-[11px] font-bold uppercase text-slate-400">
+                                            <th className="py-3 pr-4">Dispatcher ID</th>
+                                            <th className="py-3 pr-4">Name &amp; Email</th>
+                                            <th className="py-3 pr-4">Level</th>
+                                            <th className="py-3 pr-4">Active Assignments</th>
+                                            <th className="py-3 pr-4">Status</th>
+                                            <th className="py-3 text-right">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                        {dispatchers.map((d) => (
+                                            <tr key={d.id} className="hover:bg-slate-50/70">
+                                                <td className="py-3.5 pr-4 font-extrabold text-dark-purple whitespace-nowrap">{d.dispatcher_uid}</td>
+                                                <td className="py-3.5 pr-4">
+                                                    <div className="font-bold text-slate-900">{d.full_legal_name}</div>
+                                                    <div className="text-[11px] text-slate-500">{d.email}</div>
+                                                </td>
+                                                <td className="py-3.5 pr-4 text-slate-700 capitalize">{d.management_level.replace(/_/g, " ")}</td>
+                                                <td className="py-3.5 pr-4 text-slate-600">{d.active_assignments_count} active</td>
+                                                <td className="py-3.5 pr-4"><span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${statusBadge(d.registration_status)}`}>{d.registration_status}</span></td>
+                                                <td className="py-3.5 text-right whitespace-nowrap">
+                                                    <Link href={route("admin.dispatchers.show", d.id)} className="px-3.5 py-1.5 rounded-lg bg-dark-blue hover:bg-dark-purple text-white text-xs font-bold">
+                                                        Manage
+                                                    </Link>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            )
                         )}
                     </div>
                 </div>

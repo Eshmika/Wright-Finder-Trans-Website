@@ -5,26 +5,31 @@ export default function AuthenticatedLayout({
     header,
     children,
 }: PropsWithChildren<{ header?: ReactNode }>) {
-    const user = usePage().props.auth.user;
+    const user = usePage().props.auth.user as any;
     const { url } = usePage();
 
     const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
     // Active route checks
     const isDashboard = url === "/dashboard" || route().current("dashboard");
+    const isReviews = url.startsWith("/admin/registration/reviews");
     const isRegistration =
-        url.startsWith("/admin/registration") ||
-        url.startsWith("/admin/companies") ||
-        url.startsWith("/admin/drivers");
+        !isReviews &&
+        (url.startsWith("/admin/registration") ||
+            url.startsWith("/admin/companies") ||
+            url.startsWith("/admin/drivers"));
+    const isVehicles = url.startsWith("/admin/vehicles");
+    const isDispatchers = url.startsWith("/admin/dispatchers");
     const isProfile =
         url.startsWith("/profile") || route().current("profile.edit");
 
+    const roleLabel = user?.role === "dispatcher" ? "Dispatcher" : "Admin";
+
     return (
         <div className="h-screen w-screen bg-bggray font-poppins text-slate-100 flex flex-col overflow-hidden antialiased selection:bg-vivid-red selection:text-white print:h-auto print:w-auto print:overflow-visible print:bg-white">
-            {/* Top Red Header (Fixed at top, never scrolls) */}
+            {/* Top Red Header */}
             <header className="shrink-0 z-40 bg-vivid-red text-white shadow-lg border-b border-red-600/40 print:hidden">
                 <div className="flex items-center justify-between px-4 sm:px-6 py-3 md:py-3.5">
-                    {/* Left: Logo & Mobile Hamburger */}
                     <div className="flex items-center space-x-3 sm:space-x-4">
                         <button
                             type="button"
@@ -70,13 +75,12 @@ export default function AuthenticatedLayout({
                                     Wright Finder
                                 </span>
                                 <span className="block text-[10px] tracking-widest uppercase text-white/80 font-semibold">
-                                    Trans Admin
+                                    Trans {roleLabel}
                                 </span>
                             </div>
                         </Link>
                     </div>
 
-                    {/* Middle: Headline Banner */}
                     <div className="flex-1 max-w-2xl mx-4 sm:mx-8 hidden lg:block">
                         <div className="bg-black/15 backdrop-blur-sm border border-white/15 rounded-2xl px-5 py-2">
                             <div className="flex items-center space-x-2">
@@ -100,13 +104,12 @@ export default function AuthenticatedLayout({
                         </div>
                     </div>
 
-                    {/* Right: Logged User info & Logout Button */}
                     <div className="flex items-center space-x-3">
                         <div className="text-right hidden sm:block">
                             <div className="text-xs font-bold text-white flex items-center justify-end space-x-1.5">
                                 <span>{user.name}</span>
                                 <span className="text-[10px] font-semibold bg-white/20 text-white uppercase px-1.5 py-0.5 rounded tracking-wider">
-                                    Admin
+                                    {roleLabel}
                                 </span>
                             </div>
                             <div className="text-[11px] text-white/80 font-medium">
@@ -114,12 +117,10 @@ export default function AuthenticatedLayout({
                             </div>
                         </div>
 
-                        {/* User Avatar Circle */}
                         <div className="w-9 h-9 rounded-full bg-white text-vivid-red font-bold text-sm flex items-center justify-center shadow-md border-2 border-white/30 uppercase">
                             {user.name ? user.name.charAt(0) : "U"}
                         </div>
 
-                        {/* Quick Exit Button */}
                         <Link
                             href={route("logout")}
                             method="post"
@@ -145,21 +146,18 @@ export default function AuthenticatedLayout({
                     </div>
                 </div>
 
-                {/* Mobile Welcome Headline Strip */}
                 <div className="lg:hidden px-4 py-1.5 bg-black/15 border-t border-white/10 text-center">
                     <p className="text-xs font-bold text-white">
-                        Welcome back, WFM |{" "}
+                        Welcome back, WFT |{" "}
                         <span className="text-amber-200">{user.name}</span>
                     </p>
                     <p className="text-[10px] text-white/80">
-                        Dealership management portal & showroom operations
+                        Transportation company management portal
                     </p>
                 </div>
             </header>
 
-            {/* Below Header: Sidebar (Fixed screen-fit) + Panel Area (Scrollable) */}
             <div className="flex-1 flex overflow-hidden relative">
-                {/* Mobile Sidebar Backdrop */}
                 {mobileSidebarOpen && (
                     <div
                         onClick={() => setMobileSidebarOpen(false)}
@@ -167,7 +165,6 @@ export default function AuthenticatedLayout({
                     />
                 )}
 
-                {/* Left Main Navigation */}
                 <aside
                     className={`fixed lg:static top-0 bottom-0 left-0 z-40 h-full w-64 shrink-0 bg-white border-r border-slate-800/80 flex flex-col justify-between transition-transform duration-300 ${
                         mobileSidebarOpen
@@ -176,16 +173,13 @@ export default function AuthenticatedLayout({
                     }`}
                 >
                     <div className="flex flex-col h-full overflow-hidden">
-                        {/* Section Header */}
                         <div className="px-5 py-4 border-b border-purple/30">
                             <span className="text-[11px] font-bold uppercase tracking-wider text-black">
                                 Main Navigation
                             </span>
                         </div>
 
-                        {/* Navigation Items */}
                         <div className="flex-1 p-3 space-y-1.5 overflow-y-auto">
-                            {/* 1. Dashboard */}
                             <Link
                                 href={route("dashboard")}
                                 onClick={() => setMobileSidebarOpen(false)}
@@ -195,23 +189,12 @@ export default function AuthenticatedLayout({
                                         : "text-black hover:text-black/60 hover:bg-slate-100"
                                 }`}
                             >
-                                <svg
-                                    className="w-5 h-5 shrink-0"
-                                    fill="none"
-                                    viewBox="0 0 24 24"
-                                    stroke="currentColor"
-                                >
-                                    <path
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        strokeWidth={2}
-                                        d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"
-                                    />
+                                <svg className="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
                                 </svg>
                                 <span>Dashboard</span>
                             </Link>
 
-                            {/* 2. Registration */}
                             <Link
                                 href={route("admin.registration.index")}
                                 onClick={() => setMobileSidebarOpen(false)}
@@ -221,23 +204,57 @@ export default function AuthenticatedLayout({
                                         : "text-black hover:text-black/60 hover:bg-slate-100"
                                 }`}
                             >
-                                <svg
-                                    className="w-5 h-5 shrink-0"
-                                    fill="none"
-                                    viewBox="0 0 24 24"
-                                    stroke="currentColor"
-                                >
-                                    <path
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        strokeWidth={2}
-                                        d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"
-                                    />
+                                <svg className="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
                                 </svg>
                                 <span>Registration</span>
                             </Link>
 
-                            {/* 2. Profile */}
+                            <Link
+                                href={route("admin.registration.reviews.index")}
+                                onClick={() => setMobileSidebarOpen(false)}
+                                className={`flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition ${
+                                    isReviews
+                                        ? "bg-vivid-red text-white shadow-lg shadow-vivid-red/30"
+                                        : "text-black hover:text-black/60 hover:bg-slate-100"
+                                }`}
+                            >
+                                <svg className="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                                <span>Admin Review</span>
+                            </Link>
+
+                            <Link
+                                href={route("admin.vehicles.index")}
+                                onClick={() => setMobileSidebarOpen(false)}
+                                className={`flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition ${
+                                    isVehicles
+                                        ? "bg-vivid-red text-white shadow-lg shadow-vivid-red/30"
+                                        : "text-black hover:text-black/60 hover:bg-slate-100"
+                                }`}
+                            >
+                                <svg className="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 17a2 2 0 11-4 0 2 2 0 014 0zm10 0a2 2 0 11-4 0 2 2 0 014 0zM3 17H2V6a1 1 0 011-1h11v12m0 0H8m6 0h2m4 0h1v-5l-3-4h-4v9" />
+                                </svg>
+                                <span>Vehicles &amp; Fleet</span>
+                            </Link>
+
+                            <Link
+                                href={route("admin.dispatchers.index")}
+                                onClick={() => setMobileSidebarOpen(false)}
+                                className={`flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition ${
+                                    isDispatchers
+                                        ? "bg-vivid-red text-white shadow-lg shadow-vivid-red/30"
+                                        : "text-black hover:text-black/60 hover:bg-slate-100"
+                                }`}
+                            >
+                                <svg className="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z" />
+                                </svg>
+                                <span>Dispatchers</span>
+                            </Link>
+
                             <div className="pt-2">
                                 <Link
                                     href={route("profile.edit")}
@@ -248,43 +265,22 @@ export default function AuthenticatedLayout({
                                             : "text-black hover:text-black/60 hover:bg-slate-100"
                                     }`}
                                 >
-                                    <svg
-                                        className="w-5 h-5 shrink-0"
-                                        fill="none"
-                                        viewBox="0 0 24 24"
-                                        stroke="currentColor"
-                                    >
-                                        <path
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            strokeWidth={2}
-                                            d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
-                                        />
+                                    <svg className="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                                     </svg>
                                     <span>Profile</span>
                                 </Link>
                             </div>
                         </div>
 
-                        {/* Sidebar Footer: Website link & Log out */}
                         <div className="p-3 border-t border-purple/30 space-y-1">
                             <Link
                                 href="/"
                                 className="flex items-center space-x-3 px-3 py-2 rounded-xl text-xs font-semibold text-black hover:text-black/60 transition"
                                 title="Public Website"
                             >
-                                <svg
-                                    className="w-4 h-4 shrink-0 text-black"
-                                    fill="none"
-                                    viewBox="0 0 24 24"
-                                    stroke="currentColor"
-                                >
-                                    <path
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        strokeWidth={2}
-                                        d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"
-                                    />
+                                <svg className="w-4 h-4 shrink-0 text-black" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                                 </svg>
                                 <span>Main Website</span>
                             </Link>
@@ -295,18 +291,8 @@ export default function AuthenticatedLayout({
                                 as="button"
                                 className="w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-rose-600 hover:text-rose-800 hover:bg-rose-500/20 transition text-left"
                             >
-                                <svg
-                                    className="w-5 h-5 shrink-0 text-rose-600"
-                                    fill="none"
-                                    viewBox="0 0 24 24"
-                                    stroke="currentColor"
-                                >
-                                    <path
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        strokeWidth={2}
-                                        d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
-                                    />
+                                <svg className="w-5 h-5 shrink-0 text-rose-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
                                 </svg>
                                 <span>Log out</span>
                             </Link>
@@ -314,9 +300,7 @@ export default function AuthenticatedLayout({
                     </div>
                 </aside>
 
-                {/* Right Panel Area (Independent scroll container with screen-fit parent) */}
                 <div className="flex-1 flex flex-col min-w-0 h-full overflow-y-auto bg-slate-50 print:h-auto print:overflow-visible print:bg-white print:p-0">
-                    {/* Header bar within panel if passed */}
                     {header && (
                         <div className="shrink-0 bg-white border-b border-gray-200 px-6 py-4 shadow-sm print:hidden">
                             <div className="mx-auto flex items-center justify-between">
@@ -325,7 +309,6 @@ export default function AuthenticatedLayout({
                         </div>
                     )}
 
-                    {/* Scrollable content inside the panel */}
                     <main className="flex-1 p-4 sm:p-6 lg:p-8 print:p-0 print:m-0 print:overflow-visible">
                         <div className="mx-auto print:m-0 print:p-0 print:w-full">
                             {children}

@@ -6,9 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Mail\DocumentUploadRequestMail;
 use App\Models\Company;
 use App\Models\CompanyDocument;
+use App\Models\CompanyExpensePreference;
+use App\Models\Driver;
 use App\Models\DocumentUploadLink;
+use App\Models\Trailer;
 use App\Models\Vehicle;
 use App\Services\GoogleDriveService;
+use App\Services\VehicleRegistrationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
@@ -18,7 +22,10 @@ use Inertia\Response;
 
 class CompanyController extends Controller
 {
-    public function __construct(private GoogleDriveService $driveService) {}
+    public function __construct(
+        private GoogleDriveService $driveService,
+        private VehicleRegistrationService $vehicleService,
+    ) {}
 
     public function show(Company $company): Response
     {
@@ -26,15 +33,35 @@ class CompanyController extends Controller
             'documents.reviewer:id,name',
             'drivers.currentVehicle:id,vehicle_uid,unit_number,vehicle_type',
             'drivers.activePaymentSetup',
-            'vehicles',
+            'ownerDriver:id,driver_uid,full_legal_name,email,owner_company_id',
+            'vehicles.activeFinancialRecord',
+            'vehicles.trailers.activeFinancialRecord',
+            'trailers.activeFinancialRecord',
+            'trailers.vehicle:id,vehicle_uid,unit_number',
+            'activeServiceAgreement',
+            'expensePreferences',
+            'dispatcherAssignments' => fn ($q) => $q->whereNull('unassigned_at')->with([
+                'dispatcher:id,dispatcher_uid,full_legal_name,email,management_level',
+                'dispatcher.activePaymentAgreement',
+                'vehicle:id,vehicle_uid,unit_number',
+            ]),
             'uploadLinks' => fn ($q) => $q->latest()->take(5),
         ]);
 
+        $unlinkedDrivers = Driver::whereNull('owner_company_id')
+            ->orderBy('full_legal_name')
+            ->get(['id', 'driver_uid', 'full_legal_name', 'email', 'company_id']);
+
         return Inertia::render('Admin/Registration/CompanyShow', [
             'company' => $company,
+            'unlinkedDrivers' => $unlinkedDrivers,
             'documentTypes' => Company::ALL_DOCUMENT_TYPES,
             'documentStatuses' => CompanyDocument::STATUSES,
             'vehicleTypes' => Vehicle::VEHICLE_TYPES,
+            'truckOwnershipTypes' => Vehicle::OWNERSHIP_TYPES,
+            'trailerOwnershipTypes' => Trailer::OWNERSHIP_TYPES,
+            'vehicleStatuses' => Vehicle::STATUSES,
+            'expenseTypeLabels' => CompanyExpensePreference::EXPENSE_TYPES,
             'googleDriveConfigured' => $this->driveService->isConfigured(),
             'flashSuccess' => session('success'),
             'generatedUploadLink' => session('generatedUploadLink'),
@@ -152,18 +179,48 @@ class CompanyController extends Controller
             'vin' => ['required', 'string', 'max:50', 'unique:vehicles,vin'],
             'license_plate' => ['required', 'string', 'max:40'],
             'registration_state' => ['required', 'string', 'max:20'],
-            'ownership_type' => ['nullable', 'string', 'max:40'],
+            'status' => ['nullable', Rule::in(Vehicle::STATUSES)],
+            'ownership_type' => ['nullable', Rule::in(Vehicle::OWNERSHIP_TYPES)],
+            'wft_manages_payment' => ['nullable', 'boolean'],
+            'financial' => ['nullable', 'array'],
+            'has_trailer' => ['nullable', 'boolean'],
+            'trailer' => ['nullable', 'array'],
             'required_endorsements' => ['nullable', 'array'],
         ]);
 
-        Vehicle::create([
-            ...$validated,
-            'company_id' => $company->id,
-            'requires_cdl' => $validated['vehicle_type'] === 'Semi Truck',
-            'required_license_class' => $validated['vehicle_type'] === 'Semi Truck' ? 'Class A' : null,
-            'status' => 'Active',
+        $res = $this->vehicleService->createVehicleWithOptionalTrailer(
+            data: $validated,
+            companyId: $company->id,
+            createdBy: $request->user()?->id,
+            ownershipScope: $company->is_wft_company ? 'wft_owned' : 'customer_owned',
+            underWftAuthority: $company->is_wft_company,
+            registrationStatus: 'Approved',
+        );
+
+        $msg = "Vehicle {$res['vehicle']->vehicle_uid} added to {$company->legal_name}.";
+        if ($res['trailer']) {
+            $msg .= " Trailer {$res['trailer']->trailer_uid} linked.";
+        }
+
+        return back()->with('success', $msg);
+    }
+
+    /**
+     * Link a business owner to a Driver profile without creating duplicate people or losing business records.
+     */
+    public function linkOwnerAsDriver(Request $request, Company $company): RedirectResponse
+    {
+        $validated = $request->validate([
+            'driver_id' => ['required', 'exists:drivers,id'],
         ]);
 
-        return back()->with('success', 'Vehicle added to '.$company->legal_name.'.');
+        $driver = Driver::findOrFail($validated['driver_id']);
+        $driver->update([
+            'is_business_owner' => true,
+            'owner_company_id' => $company->id,
+            'company_id' => $driver->company_id ?: $company->id,
+        ]);
+
+        return back()->with('success', "Business owner linked with driver profile {$driver->full_legal_name} ({$driver->driver_uid}) without duplicating records.");
     }
 }

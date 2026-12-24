@@ -34,6 +34,8 @@ interface PaymentSetup {
     rate_amount: string;
     payment_frequency: string;
     effective_date?: string | null;
+    effective_end_date?: string | null;
+    effective_on_first_load?: boolean;
     agreement_file_name?: string | null;
     agreement_google_drive_url?: string | null;
     is_active: boolean;
@@ -79,6 +81,9 @@ interface Props {
         medical_card_expires_at?: string | null;
         registration_status: string;
         status: string;
+        is_business_owner?: boolean;
+        is_owner_operator?: boolean;
+        owner_company?: { id: number; company_uid: string; legal_name: string } | null;
         company?: { id: number; company_uid: string; legal_name: string; usdot_number: string } | null;
         current_vehicle?: {
             id: number;
@@ -181,6 +186,16 @@ export default function DriverShow({
                             <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${pill(driver.registration_status)}`}>
                                 {driver.registration_status}
                             </span>
+                            {driver.is_business_owner && (
+                                <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-dark-purple/10 text-dark-purple border border-dark-purple/20">
+                                    Linked Business Owner
+                                </span>
+                            )}
+                            {driver.is_owner_operator && (
+                                <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-blue-50 text-dark-blue border border-blue-200">
+                                    WFT Owner-Operator
+                                </span>
+                            )}
                         </h2>
                         <p className="text-xs text-slate-500 mt-0.5">
                             {driver.license_category} ({driver.license_class}) • {driver.license_state} #{driver.license_number} • Exp: {driver.license_expires_at}
@@ -478,6 +493,10 @@ export default function DriverShow({
                             <input placeholder="e.g. Semi Truck" value={paymentForm.data.vehicle_type} onChange={(e) => paymentForm.setData("vehicle_type", e.target.value)} className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-dark-blue focus:outline-none focus:ring-2 focus:ring-dark-blue/15 transition" />
                         </div>
                         <div>
+                            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5">Effective Date (Auto on 1st Load if blank)</label>
+                            <input type="date" value={paymentForm.data.effective_date} onChange={(e) => paymentForm.setData("effective_date", e.target.value)} className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-800 focus:border-dark-blue focus:outline-none focus:ring-2 focus:ring-dark-blue/15 transition" />
+                        </div>
+                        <div>
                             <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5">Pay Agreement (Optional)</label>
                             <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" onChange={(e) => paymentForm.setData("pay_agreement", e.target.files?.[0] || null)} className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-700 file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-slate-100 file:font-bold" />
                         </div>
@@ -494,6 +513,10 @@ export default function DriverShow({
                                         <span className="font-bold text-slate-900">{paymentMethods[p.payment_method] || p.payment_method}</span>{" "}
                                         &bull; <strong>{p.rate_amount}</strong> ({p.payment_frequency})
                                         {p.vehicle_type && <span className="text-slate-500"> &bull; {p.vehicle_type}</span>}
+                                        <span className="text-slate-500">
+                                            {" "}&bull; Effective: {p.effective_date || "First Load Start"}
+                                            {p.effective_end_date ? ` to ${p.effective_end_date}` : ""}
+                                        </span>
                                         {p.notes && <div className="text-[11px] text-slate-500 mt-0.5">{p.notes}</div>}
                                     </div>
                                     <div className="flex items-center gap-2">

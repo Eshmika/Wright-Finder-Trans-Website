@@ -16,11 +16,14 @@ class DriverPaymentSetup extends Model
 
     protected $fillable = [
         'driver_id',
+        'vehicle_id',
         'vehicle_type',
         'payment_method',
         'rate_amount',
         'payment_frequency',
         'effective_date',
+        'effective_end_date',
+        'effective_on_first_load',
         'agreement_file_name',
         'agreement_google_drive_file_id',
         'agreement_google_drive_url',
@@ -32,11 +35,18 @@ class DriverPaymentSetup extends Model
     protected $casts = [
         'rate_amount' => 'decimal:2',
         'effective_date' => 'date:Y-m-d',
+        'effective_end_date' => 'date:Y-m-d',
+        'effective_on_first_load' => 'boolean',
         'is_active' => 'boolean',
     ];
 
     public function driver(): BelongsTo
     {
         return $this->belongsTo(Driver::class);
+    }
+
+    public function vehicle(): BelongsTo
+    {
+        return $this->belongsTo(Vehicle::class);
     }
 }

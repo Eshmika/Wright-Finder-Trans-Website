@@ -33,6 +33,7 @@ class DriverController extends Controller
     {
         $driver->load([
             'company:id,company_uid,legal_name,usdot_number',
+            'ownerCompany:id,company_uid,legal_name,usdot_number',
             'currentVehicle',
             'documents.reviewer:id,name',
             'paymentSetups',
@@ -46,7 +47,6 @@ class DriverController extends Controller
             ->orderBy('unit_number')
             ->get();
 
-        // Precompute qualification status for each vehicle so UI can display clear badges
         $vehiclesWithQualification = $availableVehicles->map(function (Vehicle $v) use ($driver) {
             $check = $this->qualificationService->check($driver, $v);
 
@@ -92,6 +92,7 @@ class DriverController extends Controller
             'payment_method' => ['nullable', 'required_if:update_payment,true', Rule::in(array_keys(DriverPaymentSetup::PAYMENT_METHODS))],
             'rate_amount' => ['nullable', 'required_if:update_payment,true', 'numeric', 'min:0'],
             'payment_frequency' => ['nullable', 'string', 'max:30'],
+            'effective_date' => ['nullable', 'date'],
         ]);
 
         $vehicle = Vehicle::findOrFail($validated['vehicle_id']);
@@ -104,12 +105,10 @@ class DriverController extends Controller
         }
 
         DB::transaction(function () use ($request, $driver, $vehicle, $validated) {
-            // Close any currently open assignment for this driver
             DriverVehicleAssignment::where('driver_id', $driver->id)
                 ->whereNull('unassigned_at')
                 ->update(['unassigned_at' => now()]);
 
-            // Create new assignment history entry
             DriverVehicleAssignment::create([
                 'driver_id' => $driver->id,
                 'vehicle_id' => $vehicle->id,
@@ -125,19 +124,26 @@ class DriverController extends Controller
                 'current_vehicle_id' => $vehicle->id,
             ]);
 
-            // Optional payment adjustment when moving to a new vehicle type
+            // Effective-dated payment update (never deletes or recalculates completed settlements)
             if ($request->boolean('update_payment') && ! empty($validated['payment_method'])) {
+                $effDate = $validated['effective_date'] ?: now()->toDateString();
+
                 DriverPaymentSetup::where('driver_id', $driver->id)
                     ->where('is_active', true)
-                    ->update(['is_active' => false]);
+                    ->update([
+                        'is_active' => false,
+                        'effective_end_date' => $effDate,
+                    ]);
 
                 DriverPaymentSetup::create([
                     'driver_id' => $driver->id,
+                    'vehicle_id' => $vehicle->id,
                     'vehicle_type' => $vehicle->vehicle_type,
                     'payment_method' => $validated['payment_method'],
                     'rate_amount' => $validated['rate_amount'],
                     'payment_frequency' => $validated['payment_frequency'] ?: 'Weekly',
-                    'effective_date' => now()->toDateString(),
+                    'effective_date' => $effDate,
+                    'effective_on_first_load' => false,
                     'is_active' => true,
                     'notes' => "Updated upon {$validated['assignment_type']} move to {$vehicle->vehicle_type} ({$vehicle->vehicle_uid}): {$validated['reason']}",
                 ]);
@@ -174,7 +180,7 @@ class DriverController extends Controller
             'payment_frequency' => ['required', 'string', 'max:30'],
             'effective_date' => ['nullable', 'date'],
             'notes' => ['nullable', 'string', 'max:500'],
-            'pay_agreement' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'],
+            'pay_agreement' => ['nullable', 'file', 'mimes:pdf,doc,docx,jpg,jpeg,png,webp', 'max:10240'],
         ]);
 
         $agreementMeta = null;
@@ -186,17 +192,25 @@ class DriverController extends Controller
             );
         }
 
+        $effDate = $validated['effective_date'] ?? null;
+
+        // Effective-dated history: close previous active setup without deleting or recalculating past settlements
         DriverPaymentSetup::where('driver_id', $driver->id)
             ->where('is_active', true)
-            ->update(['is_active' => false]);
+            ->update([
+                'is_active' => false,
+                'effective_end_date' => $effDate ?: now()->toDateString(),
+            ]);
 
         DriverPaymentSetup::create([
             'driver_id' => $driver->id,
+            'vehicle_id' => $driver->current_vehicle_id,
             'vehicle_type' => $validated['vehicle_type'] ?: $driver->currentVehicle?->vehicle_type,
             'payment_method' => $validated['payment_method'],
             'rate_amount' => $validated['rate_amount'],
             'payment_frequency' => $validated['payment_frequency'],
-            'effective_date' => $validated['effective_date'] ?? null,
+            'effective_date' => $effDate,
+            'effective_on_first_load' => empty($effDate),
             'agreement_file_name' => $agreementMeta['file_name'] ?? null,
             'agreement_google_drive_file_id' => $agreementMeta['google_drive_file_id'] ?? null,
             'agreement_google_drive_url' => $agreementMeta['google_drive_url'] ?? null,
@@ -205,7 +219,7 @@ class DriverController extends Controller
             'notes' => $validated['notes'] ?? null,
         ]);
 
-        return back()->with('success', 'Driver payment setup saved.');
+        return back()->with('success', 'Effective-dated driver payment setup saved. Previous rate history preserved.');
     }
 
     public function uploadDocument(Request $request, Driver $driver): RedirectResponse

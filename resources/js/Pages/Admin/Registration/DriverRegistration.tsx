@@ -1,6 +1,6 @@
 import InputError from "@/Components/InputError";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
-import { Head, Link, useForm } from "@inertiajs/react";
+import { Head, Link, router, useForm } from "@inertiajs/react";
 import { useMemo, useState } from "react";
 
 interface VehicleOption {
@@ -31,6 +31,7 @@ interface Props {
     endorsementOptions: Record<string, string>;
     paymentMethods: Record<string, string>;
     googleDriveConfigured: boolean;
+    draft?: { id: number; draft_uid: string; current_step: number; payload: Record<string, any> } | null;
 }
 
 const US_STATES = [
@@ -52,12 +53,18 @@ export default function DriverRegistration({
     documentTypes,
     endorsementOptions,
     paymentMethods,
+    draft,
 }: Props) {
-    const [step, setStep] = useState<1 | 2 | 3 | 4>(preselectedCompanyId ? 2 : 1);
+    const p = draft?.payload || {};
+    const [step, setStep] = useState<1 | 2 | 3 | 4>(
+        draft ? (Math.min(Math.max(draft.current_step, 1), 4) as 1 | 2 | 3 | 4) : (preselectedCompanyId ? 2 : 1),
+    );
     const [companySearch, setCompanySearch] = useState("");
     const [confirmed, setConfirmed] = useState(false);
+    const [savingDraft, setSavingDraft] = useState(false);
 
     const { data, setData, post, processing, errors } = useForm<{
+        draft_id: number | null;
         company_mode: "existing" | "later";
         company_id: string;
         vehicle_id: string;
@@ -85,38 +92,55 @@ export default function DriverRegistration({
         payment_frequency: string;
         pay_agreement: File | null;
     }>({
-        company_mode: "existing",
-        company_id: preselectedCompanyId ? String(preselectedCompanyId) : "",
-        vehicle_id: "",
-        assignment_type: "permanent",
-        assignment_reason: "",
-        full_legal_name: "",
-        date_of_birth: "",
-        phone: "",
-        email: "",
-        address: "",
-        license_number: "",
-        license_state: "GA",
-        license_category: "CDL",
-        license_class: "Class A",
-        endorsements: [],
-        restrictions: "",
-        license_expires_at: "",
-        medical_card_expires_at: "",
+        draft_id: draft?.id ?? null,
+        company_mode: p.company_mode || "existing",
+        company_id: p.company_id || (preselectedCompanyId ? String(preselectedCompanyId) : ""),
+        vehicle_id: p.vehicle_id || "",
+        assignment_type: p.assignment_type || "permanent",
+        assignment_reason: p.assignment_reason || "",
+        full_legal_name: p.full_legal_name || "",
+        date_of_birth: p.date_of_birth || "",
+        phone: p.phone || "",
+        email: p.email || "",
+        address: p.address || "",
+        license_number: p.license_number || "",
+        license_state: p.license_state || "GA",
+        license_category: p.license_category || "CDL",
+        license_class: p.license_class || "Class A",
+        endorsements: Array.isArray(p.endorsements) ? p.endorsements : [],
+        restrictions: p.restrictions || "",
+        license_expires_at: p.license_expires_at || "",
+        medical_card_expires_at: p.medical_card_expires_at || "",
         documents: {
             driver_license: { file: null, expires_at: "" },
             medical_certificate: { file: null, expires_at: "" },
             driver_record: { file: null, expires_at: "" },
             other: { file: null, expires_at: "" },
         },
-        send_driver_upload_link: false,
-        driver_link_email: "",
-        payment_mode: "now",
-        payment_method: "percentage_of_load",
-        rate_amount: "",
-        payment_frequency: "Weekly",
+        send_driver_upload_link: Boolean(p.send_driver_upload_link),
+        driver_link_email: p.driver_link_email || "",
+        payment_mode: p.payment_mode || "now",
+        payment_method: p.payment_method || "percentage_of_load",
+        rate_amount: p.rate_amount || "",
+        payment_frequency: p.payment_frequency || "Weekly",
         pay_agreement: null,
     });
+
+    const handleSaveDraft = () => {
+        setSavingDraft(true);
+        const { documents, pay_agreement, draft_id, ...rest } = data;
+        router.post(
+            route("admin.registration.drafts.save"),
+            {
+                draft_id,
+                registration_type: "driver",
+                title: data.full_legal_name || "Driver Registration Draft",
+                current_step: step,
+                payload: rest,
+            },
+            { onFinish: () => setSavingDraft(false) },
+        );
+    };
 
     const formatPhone = (raw: string): string => {
         const digits = raw.replace(/\D/g, "").slice(0, 10);
@@ -217,12 +241,22 @@ export default function DriverRegistration({
                         </p>
                     </div>
 
-                    <Link
-                        href={route("admin.registration.index")}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 transition self-start sm:self-auto"
-                    >
-                        &larr; Registration Types
-                    </Link>
+                    <div className="flex items-center gap-2 self-start sm:self-auto">
+                        <button
+                            type="button"
+                            disabled={savingDraft}
+                            onClick={handleSaveDraft}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-dark-blue/30 bg-white text-xs font-bold text-dark-blue hover:bg-blue-50 transition"
+                        >
+                            {savingDraft ? "Saving..." : "Save for Later"}
+                        </button>
+                        <Link
+                            href={route("admin.registration.index")}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 transition"
+                        >
+                            &larr; Registration Types
+                        </Link>
+                    </div>
                 </div>
             }
         >
@@ -865,9 +899,14 @@ export default function DriverRegistration({
                                 <button type="button" onClick={() => setStep(3)} className="px-5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">
                                     &larr; Back
                                 </button>
-                                <button type="submit" disabled={!confirmed || processing} className="px-8 py-3 rounded-xl bg-vivid-red hover:bg-red-700 text-white text-xs font-bold shadow-md transition disabled:opacity-40">
-                                    {processing ? "Saving Driver Profile..." : "Submit Driver Registration →"}
-                                </button>
+                                <div className="flex items-center gap-3">
+                                    <button type="button" disabled={savingDraft} onClick={handleSaveDraft} className="px-5 py-2.5 rounded-xl border border-dark-blue text-dark-blue hover:bg-blue-50 text-xs font-bold transition">
+                                        {savingDraft ? "Saving..." : "Save for Later"}
+                                    </button>
+                                    <button type="submit" disabled={!confirmed || processing} className="px-8 py-3 rounded-xl bg-vivid-red hover:bg-red-700 text-white text-xs font-bold shadow-md transition disabled:opacity-40">
+                                        {processing ? "Saving Driver Profile..." : "Submit Driver Registration →"}
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </div>

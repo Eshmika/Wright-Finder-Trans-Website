@@ -32,6 +32,9 @@ class Driver extends Model
         'driver_uid',
         'company_id',
         'current_vehicle_id',
+        'is_business_owner',
+        'owner_company_id',
+        'is_owner_operator',
         'full_legal_name',
         'date_of_birth',
         'phone',
@@ -48,6 +51,9 @@ class Driver extends Model
         'registration_status',
         'status',
         'created_by',
+        'approved_by',
+        'approved_at',
+        'rejection_reason',
     ];
 
     protected $casts = [
@@ -55,6 +61,9 @@ class Driver extends Model
         'license_expires_at' => 'date:Y-m-d',
         'medical_card_expires_at' => 'date:Y-m-d',
         'endorsements' => 'array',
+        'is_business_owner' => 'boolean',
+        'is_owner_operator' => 'boolean',
+        'approved_at' => 'datetime',
     ];
 
     protected static function booted(): void
@@ -70,6 +79,11 @@ class Driver extends Model
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);
+    }
+
+    public function ownerCompany(): BelongsTo
+    {
+        return $this->belongsTo(Company::class, 'owner_company_id');
     }
 
     public function currentVehicle(): BelongsTo
@@ -124,7 +138,7 @@ class Driver extends Model
 
         if ($hasMissing || $hasRejected) {
             $this->registration_status = 'Pending Documents';
-        } elseif ($allApproved) {
+        } elseif ($allApproved && $this->approved_at) {
             $this->registration_status = 'Approved';
         } else {
             $this->registration_status = 'Pending Review';
