@@ -223,4 +223,28 @@ class CompanyController extends Controller
 
         return back()->with('success', "Business owner linked with driver profile {$driver->full_legal_name} ({$driver->driver_uid}) without duplicating records.");
     }
+
+    /**
+     * Upload external carrier company logo to Google Drive (used on Dynamic Invoice Arrangement #3).
+     */
+    public function uploadLogo(Request $request, Company $company): RedirectResponse
+    {
+        $request->validate([
+            'logo' => ['required', 'file', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        ]);
+
+        $meta = $this->driveService->uploadFile(
+            $request->file('logo'),
+            "Companies/{$company->company_uid}/Branding",
+            'company_logo'
+        );
+
+        $company->update([
+            'logo_file_name' => $meta['file_name'],
+            'logo_google_drive_file_id' => $meta['google_drive_file_id'],
+            'logo_google_drive_url' => $meta['google_drive_url'],
+        ]);
+
+        return back()->with('success', 'Company logo uploaded to Google Drive and linked for dynamic carrier invoices.');
+    }
 }

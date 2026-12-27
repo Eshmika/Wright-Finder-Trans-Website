@@ -1207,14 +1207,20 @@ class RegistrationController extends Controller
             $linkedUserId = null;
 
             if ($request->boolean('create_user_account')) {
-                $existingUser = User::where('email', $validated['email'])->first();
+                $normalizedEmail = strtolower(trim($validated['email']));
+                $existingUser = User::where('email', $normalizedEmail)->first();
                 if ($existingUser) {
                     $linkedUserId = $existingUser->id;
                     if (! $existingUser->isAdmin()) {
-                        $existingUser->update([
+                        $updateData = [
                             'role' => 'dispatcher',
                             'permissions' => $permissions,
-                        ]);
+                            'email_verified_at' => $existingUser->email_verified_at ?? now(),
+                        ];
+                        if (! empty($validated['account_password'])) {
+                            $updateData['password'] = $validated['account_password'];
+                        }
+                        $existingUser->update($updateData);
                     }
                 } else {
                     $rawPassword = ! empty($validated['account_password'])
@@ -1227,10 +1233,11 @@ class RegistrationController extends Controller
 
                     $newUser = User::create([
                         'name' => $validated['full_legal_name'],
-                        'email' => $validated['email'],
-                        'password' => Hash::make($rawPassword),
+                        'email' => $normalizedEmail,
+                        'password' => $rawPassword,
                         'role' => 'dispatcher',
                         'permissions' => $permissions,
+                        'email_verified_at' => now(),
                     ]);
                     $linkedUserId = $newUser->id;
                 }

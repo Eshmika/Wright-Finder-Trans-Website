@@ -6,9 +6,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Dispatcher extends Model
 {
+    use SoftDeletes;
     public const ASSIGNMENT_SCOPES = [
         'specific_vehicles' => 'Select Specific Vehicles',
         'entire_company_fleet' => 'Entire Company Fleet',
@@ -70,11 +72,16 @@ class Dispatcher extends Model
         'phone',
         'email',
         'address',
+        'hire_date',
+        'emergency_contact_name',
+        'emergency_contact_relationship',
+        'emergency_contact_phone',
         'assignment_scope',
         'management_level',
         'permissions',
         'registration_status',
         'status',
+        'archived_at',
         'created_by',
         'approved_by',
         'approved_at',
@@ -84,14 +91,19 @@ class Dispatcher extends Model
     protected $casts = [
         'permissions' => 'array',
         'approved_at' => 'datetime',
+        'hire_date' => 'date:Y-m-d',
+        'archived_at' => 'datetime',
     ];
 
     protected static function booted(): void
     {
         static::creating(function (Dispatcher $dispatcher) {
             if (empty($dispatcher->dispatcher_uid)) {
-                $lastId = (int) self::max('id') + 1;
+                $lastId = (int) self::withTrashed()->max('id') + 1;
                 $dispatcher->dispatcher_uid = 'WFT-DP-'.str_pad((string) $lastId, 5, '0', STR_PAD_LEFT);
+            }
+            if (empty($dispatcher->hire_date)) {
+                $dispatcher->hire_date = now()->toDateString();
             }
         });
     }

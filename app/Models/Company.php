@@ -32,6 +32,9 @@ class Company extends Model
         'owner_full_name',
         'usdot_number',
         'mc_number',
+        'logo_file_name',
+        'logo_google_drive_file_id',
+        'logo_google_drive_url',
         'is_wft_company',
         'registration_type',
         'registration_status',
@@ -78,7 +81,7 @@ class Company extends Model
             [
                 'legal_name' => 'Wright Finder Trans LLC',
                 'dba_name' => 'WFT',
-                'email' => 'dispatch@wrightfindertrans.com',
+                'email' => 'contact@wrightfindertrans.com',
                 'phone' => '(404) 555-0100',
                 'address' => 'Wright Finder Trans LLC Headquarters, Georgia, USA',
                 'owner_full_name' => 'Wright Finder Trans LLC',

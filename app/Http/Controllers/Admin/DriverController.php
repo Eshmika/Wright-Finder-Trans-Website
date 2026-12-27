@@ -4,20 +4,34 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Mail\DocumentUploadRequestMail;
+use App\Models\AuditLog;
+use App\Models\AuthActivityLog;
 use App\Models\Company;
 use App\Models\CompanyDocument;
+use App\Models\Dispatcher;
 use App\Models\DocumentUploadLink;
 use App\Models\Driver;
+use App\Models\DriverAvailabilityLog;
 use App\Models\DriverDocument;
+use App\Models\DriverExpense;
 use App\Models\DriverPaymentSetup;
 use App\Models\DriverVehicleAssignment;
+use App\Models\Invoice;
+use App\Models\Load;
+use App\Models\PortalMessage;
+use App\Models\PortalNotification;
+use App\Models\User;
 use App\Models\Vehicle;
+use App\Services\DriverAvailabilityService;
 use App\Services\DriverQualificationService;
 use App\Services\GoogleDriveService;
+use App\Services\InvoiceCalculationService;
+use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -27,48 +41,391 @@ class DriverController extends Controller
     public function __construct(
         private GoogleDriveService $driveService,
         private DriverQualificationService $qualificationService,
+        private DriverAvailabilityService $availabilityService,
+        private InvoiceCalculationService $invoiceService,
     ) {}
 
-    public function show(Driver $driver): Response
+    /**
+     * Driver Dashboard: view all drivers (active & archived), search/filter by name, ID, company, status, availability.
+     */
+    public function index(): Response
+    {
+        $drivers = Driver::with([
+            'company:id,company_uid,legal_name,is_wft_company',
+            'currentVehicle:id,vehicle_uid,unit_number,vehicle_type,year,make,model',
+            'activePaymentSetup',
+            'user:id,username,email,is_suspended,must_change_password,last_login_at',
+        ])
+            ->withCount(['loads', 'invoices', 'documents'])
+            ->latest()
+            ->get();
+
+        $companies = Company::orderBy('legal_name')->get(['id', 'company_uid', 'legal_name']);
+
+        return Inertia::render('Admin/Drivers/Index', [
+            'drivers' => $drivers,
+            'companies' => $companies,
+            'profileStatuses' => Driver::PROFILE_STATUSES,
+            'availabilityStatuses' => Driver::AVAILABILITY_STATUSES,
+            'paymentMethods' => DriverPaymentSetup::PAYMENT_METHODS,
+            'stats' => [
+                'total' => $drivers->whereNull('archived_at')->count(),
+                'active' => $drivers->whereNull('archived_at')->where('status', 'Active')->count(),
+                'available' => $drivers->whereNull('archived_at')->where('availability_status', 'Available')->count(),
+                'on_load' => $drivers->whereNull('archived_at')->where('availability_status', 'On Load')->count(),
+                'archived' => $drivers->whereNotNull('archived_at')->count(),
+            ],
+            'flashSuccess' => session('success'),
+        ]);
+    }
+
+    public function show(Request $request, Driver $driver): Response
     {
         $driver->load([
-            'company:id,company_uid,legal_name,usdot_number',
+            'user:id,name,username,email,role,is_suspended,suspended_at,must_change_password,last_login_at,last_login_ip',
+            'company:id,company_uid,legal_name,usdot_number,mc_number,is_wft_company',
             'ownerCompany:id,company_uid,legal_name,usdot_number',
-            'currentVehicle',
+            'currentVehicle.trailers',
             'documents.reviewer:id,name',
-            'paymentSetups',
+            'paymentSetups.updatedByUser:id,name',
             'assignments.vehicle:id,vehicle_uid,unit_number,vehicle_type,year,make,model',
             'assignments.assignedByUser:id,name',
+            'availabilityLogs.changer:id,name',
+            'loads.vehicle:id,vehicle_uid,unit_number,vehicle_type',
+            'loads.trailer:id,trailer_uid,trailer_reference_id',
+            'loads.dispatcher:id,dispatcher_uid,full_legal_name',
+            'expenses.vehicle:id,vehicle_uid,unit_number',
+            'invoices',
+            'messages.sender:id,name,role',
         ]);
 
-        $availableVehicles = Vehicle::query()
+        $availableVehicles = Vehicle::with('trailers:id,vehicle_id,trailer_uid,trailer_reference_id')
             ->when($driver->company_id, fn ($q) => $q->where('company_id', $driver->company_id))
             ->where('status', 'Active')
             ->orderBy('unit_number')
             ->get();
 
         $vehiclesWithQualification = $availableVehicles->map(function (Vehicle $v) use ($driver) {
-            $check = $this->qualificationService->check($driver, $v);
-
             return [
                 ...$v->toArray(),
-                'qualification' => $check,
+                'qualification' => $this->qualificationService->check($driver, $v),
             ];
         });
 
-        $companies = Company::orderBy('legal_name')->get(['id', 'company_uid', 'legal_name', 'usdot_number']);
+        $companies = Company::orderBy('legal_name')->get(['id', 'company_uid', 'legal_name', 'usdot_number', 'is_wft_company']);
+        $dispatchers = Dispatcher::orderBy('full_legal_name')->get(['id', 'dispatcher_uid', 'full_legal_name']);
+
+        $auditLogs = AuditLog::with('performer:id,name')
+            ->where('auditable_type', 'driver')
+            ->where('auditable_id', $driver->id)
+            ->latest()
+            ->take(50)
+            ->get();
+
+        $authLogs = $driver->user_id
+            ? AuthActivityLog::with('performer:id,name')
+                ->where('user_id', $driver->user_id)
+                ->latest()
+                ->take(30)
+                ->get()
+            : collect();
+
+        $detectedArrangement = $this->invoiceService->detectOperatingArrangement($driver);
 
         return Inertia::render('Admin/Registration/DriverShow', [
             'driver' => $driver,
             'availableVehicles' => $vehiclesWithQualification,
             'companies' => $companies,
+            'dispatchers' => $dispatchers,
             'documentTypes' => Driver::ALL_DOCUMENT_TYPES,
             'documentStatuses' => CompanyDocument::STATUSES,
             'endorsementOptions' => Driver::ENDORSEMENTS,
             'paymentMethods' => DriverPaymentSetup::PAYMENT_METHODS,
+            'profileStatuses' => Driver::PROFILE_STATUSES,
+            'availabilityStatuses' => Driver::AVAILABILITY_STATUSES,
+            'loadStatuses' => Load::STATUSES,
+            'expenseCategories' => DriverExpense::CATEGORIES,
+            'expenseEntryTypes' => DriverExpense::ENTRY_TYPES,
+            'invoiceArrangements' => Invoice::ARRANGEMENTS,
+            'detectedArrangement' => $detectedArrangement,
+            'defaultPayPeriod' => $this->invoiceService->defaultWeeklyPeriod(),
+            'auditLogs' => $auditLogs,
+            'authLogs' => $authLogs,
+            'isAdmin' => $request->user()?->isAdmin() ?? false,
             'flashSuccess' => session('success'),
             'generatedUploadLink' => session('generatedUploadLink'),
         ]);
+    }
+
+    /**
+     * Edit Driver Profile (personal info, license info, hire date & emergency contact).
+     */
+    public function update(Request $request, Driver $driver): RedirectResponse
+    {
+        $validated = $request->validate([
+            'full_legal_name' => ['required', 'string', 'max:255'],
+            'date_of_birth' => ['required', 'date'],
+            'hire_date' => ['nullable', 'date'],
+            'phone' => ['required', 'string', 'max:40'],
+            'email' => ['required', 'email', 'max:255', Rule::unique('drivers', 'email')->ignore($driver->id)],
+            'address' => ['required', 'string', 'max:1000'],
+            'emergency_contact_name' => ['nullable', 'string', 'max:255'],
+            'emergency_contact_relationship' => ['nullable', 'string', 'max:80'],
+            'emergency_contact_phone' => ['nullable', 'string', 'max:40'],
+            'license_number' => ['required', 'string', 'max:80'],
+            'license_state' => ['required', 'string', 'max:20'],
+            'license_category' => ['required', Rule::in(['CDL', 'Driver License'])],
+            'license_class' => ['nullable', 'string', 'max:30'],
+            'endorsements' => ['nullable', 'array'],
+            'restrictions' => ['nullable', 'string', 'max:255'],
+            'license_expires_at' => ['required', 'date'],
+            'medical_card_expires_at' => ['nullable', 'date'],
+        ]);
+
+        $old = $driver->only(array_keys($validated));
+        $driver->update($validated);
+
+        if ($driver->user) {
+            $driver->user->update([
+                'name' => $validated['full_legal_name'],
+                'email' => strtolower(trim($validated['email'])),
+            ]);
+        }
+
+        AuditLog::record(
+            'driver',
+            $driver->id,
+            'Profile Updated',
+            "Updated personal & emergency contact details for {$driver->full_legal_name}",
+            $old,
+            $validated,
+        );
+
+        return back()->with('success', 'Driver profile updated successfully.');
+    }
+
+    /**
+     * Update Driver Availability (Available, On Load, Off Duty, On Leave, Unavailable) with history log.
+     */
+    public function updateAvailability(Request $request, Driver $driver): RedirectResponse
+    {
+        $validated = $request->validate([
+            'availability_status' => ['required', Rule::in(Driver::AVAILABILITY_STATUSES)],
+            'reason' => ['nullable', 'string', 'max:500'],
+            'effective_until' => ['nullable', 'date'],
+        ]);
+
+        $previous = $driver->availability_status;
+        $driver->update(['availability_status' => $validated['availability_status']]);
+
+        DriverAvailabilityLog::create([
+            'driver_id' => $driver->id,
+            'previous_status' => $previous,
+            'new_status' => $validated['availability_status'],
+            'effective_from' => now(),
+            'effective_until' => ! empty($validated['effective_until']) ? Carbon::parse($validated['effective_until']) : null,
+            'reason' => $validated['reason'] ?? null,
+            'changed_by' => $request->user()?->id,
+        ]);
+
+        AuditLog::record(
+            'driver',
+            $driver->id,
+            'Availability Updated',
+            "Availability changed: {$previous} → {$validated['availability_status']}".($validated['reason'] ? " ({$validated['reason']})" : ''),
+        );
+
+        return back()->with('success', "Driver availability updated to {$validated['availability_status']}.");
+    }
+
+    /**
+     * Update Driver Status, Archive, Restore, or Delete (Admin).
+     */
+    public function updateStatus(Request $request, Driver $driver): RedirectResponse
+    {
+        abort_unless($request->user()?->isAdmin(), 403, 'Only Admin can change driver profile status or archive.');
+
+        $validated = $request->validate([
+            'action' => ['required', Rule::in(['change_status', 'archive', 'restore'])],
+            'status' => ['nullable', Rule::in(Driver::PROFILE_STATUSES)],
+            'reason' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $prev = $driver->status;
+
+        if ($validated['action'] === 'archive') {
+            $driver->update([
+                'status' => 'Archived',
+                'availability_status' => 'Unavailable',
+                'archived_at' => now(),
+            ]);
+            if ($driver->user) {
+                $driver->user->update(['is_suspended' => true, 'suspended_at' => now()]);
+                AuthActivityLog::logEvent($driver->user_id, $driver->user->username ?: $driver->user->email, 'account_suspended', 'Driver profile archived by Admin');
+            }
+            AuditLog::record('driver', $driver->id, 'Profile Archived', "Status {$prev} → Archived. All history retained.");
+
+            return back()->with('success', 'Driver profile archived. All history is preserved and can be restored anytime.');
+        }
+
+        if ($validated['action'] === 'restore') {
+            $driver->update([
+                'status' => 'Active',
+                'availability_status' => 'Available',
+                'archived_at' => null,
+            ]);
+            if ($driver->user) {
+                $driver->user->update(['is_suspended' => false, 'suspended_at' => null]);
+                AuthActivityLog::logEvent($driver->user_id, $driver->user->username ?: $driver->user->email, 'account_reactivated', 'Driver profile restored by Admin');
+            }
+            AuditLog::record('driver', $driver->id, 'Profile Restored', 'Archived profile restored to Active.');
+
+            return back()->with('success', 'Driver profile restored to Active.');
+        }
+
+        $newStatus = $validated['status'] ?: 'Active';
+        $driver->update([
+            'status' => $newStatus,
+            'archived_at' => $newStatus === 'Archived' ? now() : null,
+        ]);
+
+        if ($newStatus === 'Suspended' && $driver->user) {
+            $driver->user->update(['is_suspended' => true, 'suspended_at' => now()]);
+            AuthActivityLog::logEvent($driver->user_id, $driver->user->username ?: $driver->user->email, 'account_suspended', $validated['reason'] ?: 'Driver suspended');
+        }
+
+        AuditLog::record('driver', $driver->id, 'Status Updated', "{$prev} → {$newStatus}".($validated['reason'] ? " ({$validated['reason']})" : ''));
+
+        return back()->with('success', "Driver status updated to {$newStatus}.");
+    }
+
+    public function destroy(Request $request, Driver $driver): RedirectResponse
+    {
+        abort_unless($request->user()?->isAdmin(), 403, 'Only Admin can delete a driver profile.');
+
+        if ($driver->user) {
+            $driver->user->update(['is_suspended' => true, 'suspended_at' => now()]);
+        }
+
+        AuditLog::record('driver', $driver->id, 'Profile Deleted', "Driver {$driver->full_legal_name} ({$driver->driver_uid}) soft-deleted by Admin.");
+        $driver->delete();
+
+        return redirect()->route('admin.drivers.index')->with('success', "Driver profile {$driver->driver_uid} deleted.");
+    }
+
+    /**
+     * Driver Portal Login Management: create username/invite, resend invite, reset username/password,
+     * issue temporary password (forced change on first login), or suspend/reactivate login.
+     */
+    public function managePortalAccount(Request $request, Driver $driver): RedirectResponse
+    {
+        abort_unless($request->user()?->isAdmin(), 403, 'Only Admin can manage driver portal logins.');
+
+        $validated = $request->validate([
+            'action' => ['required', Rule::in(['create_or_update', 'temp_password', 'resend_invite', 'suspend', 'reactivate'])],
+            'username' => ['nullable', 'string', 'max:80', 'regex:/^[A-Za-z0-9._-]+$/'],
+            'password' => ['nullable', 'string', 'min:8', 'max:100'],
+        ]);
+
+        $email = strtolower(trim($driver->email));
+        $user = $driver->user;
+
+        // Validate unique username if provided
+        if (! empty($validated['username'])) {
+            $dup = User::where('username', $validated['username'])
+                ->when($user, fn ($q) => $q->where('id', '!=', $user->id))
+                ->exists();
+            if ($dup) {
+                return back()->withErrors(['username' => 'This username is already taken.']);
+            }
+        }
+
+        if ($validated['action'] === 'suspend') {
+            if (! $user) {
+                return back()->withErrors(['account' => 'Driver does not have a portal login yet.']);
+            }
+            $user->update(['is_suspended' => true, 'suspended_at' => now()]);
+            AuthActivityLog::logEvent($user->id, $user->username ?: $user->email, 'account_suspended', 'Portal access suspended by Admin');
+            AuditLog::record('driver', $driver->id, 'Login Suspended', 'Driver portal login suspended by Admin.');
+
+            return back()->with('success', 'Driver portal login deactivated/suspended.');
+        }
+
+        if ($validated['action'] === 'reactivate') {
+            if (! $user) {
+                return back()->withErrors(['account' => 'Driver does not have a portal login yet.']);
+            }
+            $user->update(['is_suspended' => false, 'suspended_at' => null]);
+            AuthActivityLog::logEvent($user->id, $user->username ?: $user->email, 'account_reactivated', 'Portal access reactivated by Admin');
+            AuditLog::record('driver', $driver->id, 'Login Reactivated', 'Driver portal login reactivated by Admin.');
+
+            return back()->with('success', 'Driver portal login reactivated.');
+        }
+
+        // Create account if not yet created
+        $defaultUsername = $validated['username'] ?: ($user?->username ?: Str::slug($driver->full_legal_name, '.').'.'.strtolower(Str::substr($driver->driver_uid, -4)));
+        $isTemp = $validated['action'] === 'temp_password' || $validated['action'] === 'resend_invite';
+        $rawPassword = ! empty($validated['password'])
+            ? $validated['password']
+            : Str::password(10, true, true, false, false);
+
+        if (! $user) {
+            $existing = User::where('email', $email)->first();
+            if ($existing) {
+                $user = $existing;
+                if (! $user->isAdmin()) {
+                    $user->update([
+                        'username' => $defaultUsername,
+                        'password' => $rawPassword,
+                        'role' => 'driver',
+                        'must_change_password' => $isTemp,
+                        'is_suspended' => false,
+                        'email_verified_at' => now(),
+                    ]);
+                }
+            } else {
+                $user = User::create([
+                    'name' => $driver->full_legal_name,
+                    'username' => $defaultUsername,
+                    'email' => $email,
+                    'password' => $rawPassword,
+                    'role' => 'driver',
+                    'must_change_password' => $isTemp,
+                    'is_suspended' => false,
+                    'email_verified_at' => now(),
+                ]);
+            }
+            $driver->update(['user_id' => $user->id]);
+        } else {
+            $updates = [
+                'email' => $email,
+                'email_verified_at' => $user->email_verified_at ?? now(),
+            ];
+            if (! empty($validated['username'])) {
+                $updates['username'] = $validated['username'];
+            }
+            if ($isTemp || ! empty($validated['password'])) {
+                $updates['password'] = $rawPassword;
+                $updates['must_change_password'] = $isTemp;
+            }
+            $user->update($updates);
+        }
+
+        $eventType = match ($validated['action']) {
+            'temp_password' => 'temp_password_issued',
+            'resend_invite' => 'invitation_sent',
+            default => ! empty($validated['password']) ? 'password_reset' : 'username_updated',
+        };
+
+        AuthActivityLog::logEvent($user->id, $user->username ?: $user->email, $eventType, "Action: {$validated['action']}");
+        AuditLog::record('driver', $driver->id, 'Portal Access Updated', "Username: {$user->username} | Action: {$validated['action']}");
+        PortalNotification::notifyUser($user->id, 'Portal Access Updated', 'Your Wright Finder Trans driver portal credentials were updated by Admin.', 'info');
+
+        $msg = $isTemp
+            ? "Temporary password issued for {$user->username} ({$email}): {$rawPassword} — Driver MUST change password on first login at /login."
+            : "Portal credentials updated for {$user->username} ({$email}).".(! empty($validated['password']) ? " New password: {$rawPassword}" : '');
+
+        return back()->with('success', $msg);
     }
 
     public function linkCompany(Request $request, Driver $driver): RedirectResponse
@@ -78,6 +435,7 @@ class DriverController extends Controller
         ]);
 
         $driver->update(['company_id' => $validated['company_id']]);
+        AuditLog::record('driver', $driver->id, 'Company Linked', "Connected to Company #{$validated['company_id']}. Earnings history retained.");
 
         return back()->with('success', 'Driver connected to company profile.');
     }
@@ -95,16 +453,21 @@ class DriverController extends Controller
             'effective_date' => ['nullable', 'date'],
         ]);
 
-        $vehicle = Vehicle::findOrFail($validated['vehicle_id']);
-        $check = $this->qualificationService->check($driver, $vehicle);
-
-        if (! $check['qualified']) {
-            return back()->withErrors([
-                'vehicle_id' => implode(' ', $check['errors']),
-            ]);
+        // Availability guard
+        $avail = $this->availabilityService->checkForVehicleAssignment($driver);
+        if (! $avail['available']) {
+            return back()->withErrors(['vehicle_id' => implode(' ', $avail['errors'])]);
         }
 
-        DB::transaction(function () use ($request, $driver, $vehicle, $validated) {
+        $vehicle = Vehicle::findOrFail($validated['vehicle_id']);
+        $check = $this->qualificationService->check($driver, $vehicle);
+        if (! $check['qualified']) {
+            return back()->withErrors(['vehicle_id' => implode(' ', $check['errors'])]);
+        }
+
+        $prevVehicleUid = $driver->currentVehicle?->vehicle_uid ?? 'Unassigned';
+
+        DB::transaction(function () use ($request, $driver, $vehicle, $validated, $prevVehicleUid) {
             DriverVehicleAssignment::where('driver_id', $driver->id)
                 ->whereNull('unassigned_at')
                 ->update(['unassigned_at' => now()]);
@@ -120,34 +483,39 @@ class DriverController extends Controller
                 'assigned_by' => $request->user()?->id,
             ]);
 
-            $driver->update([
-                'current_vehicle_id' => $vehicle->id,
-            ]);
+            $driver->update(['current_vehicle_id' => $vehicle->id]);
 
-            // Effective-dated payment update (never deletes or recalculates completed settlements)
             if ($request->boolean('update_payment') && ! empty($validated['payment_method'])) {
                 $effDate = $validated['effective_date'] ?: now()->toDateString();
+                $prevPay = DriverPaymentSetup::where('driver_id', $driver->id)->where('is_active', true)->latest()->first();
+                $prevRate = $prevPay ? (float) $prevPay->rate_amount : null;
+                $newRate = (float) $validated['rate_amount'];
+                $changeType = $prevRate === null ? 'Initial' : ($newRate > $prevRate ? 'Increase' : ($newRate < $prevRate ? 'Decrease' : 'No Change'));
 
                 DriverPaymentSetup::where('driver_id', $driver->id)
                     ->where('is_active', true)
-                    ->update([
-                        'is_active' => false,
-                        'effective_end_date' => $effDate,
-                    ]);
+                    ->update(['is_active' => false, 'effective_end_date' => $effDate]);
 
                 DriverPaymentSetup::create([
                     'driver_id' => $driver->id,
                     'vehicle_id' => $vehicle->id,
                     'vehicle_type' => $vehicle->vehicle_type,
                     'payment_method' => $validated['payment_method'],
-                    'rate_amount' => $validated['rate_amount'],
+                    'rate_amount' => $newRate,
+                    'previous_rate' => $prevRate,
+                    'change_type' => $changeType,
+                    'change_reason' => "Vehicle change ({$prevVehicleUid} → {$vehicle->vehicle_uid}): {$validated['reason']}",
+                    'updated_by' => $request->user()?->id,
                     'payment_frequency' => $validated['payment_frequency'] ?: 'Weekly',
                     'effective_date' => $effDate,
                     'effective_on_first_load' => false,
                     'is_active' => true,
-                    'notes' => "Updated upon {$validated['assignment_type']} move to {$vehicle->vehicle_type} ({$vehicle->vehicle_uid}): {$validated['reason']}",
+                    'notes' => $validated['reason'],
                 ]);
             }
+
+            AuditLog::record('driver', $driver->id, 'Vehicle Changed', "{$prevVehicleUid} → {$vehicle->vehicle_uid} ({$validated['assignment_type']}): {$validated['reason']}");
+            PortalNotification::notifyUser($driver->user_id, 'Vehicle Assigned', "You have been assigned to {$vehicle->year} {$vehicle->make} {$vehicle->model} ({$vehicle->vehicle_uid}).", 'info');
         });
 
         return back()->with('success', "Driver assigned to {$vehicle->vehicle_type} ({$vehicle->vehicle_uid}).");
@@ -155,9 +523,8 @@ class DriverController extends Controller
 
     public function unassignVehicle(Request $request, Driver $driver): RedirectResponse
     {
-        $validated = $request->validate([
-            'reason' => ['nullable', 'string', 'max:500'],
-        ]);
+        $validated = $request->validate(['reason' => ['nullable', 'string', 'max:500']]);
+        $prevUid = $driver->currentVehicle?->vehicle_uid ?? 'Vehicle';
 
         DriverVehicleAssignment::where('driver_id', $driver->id)
             ->whereNull('unassigned_at')
@@ -167,10 +534,14 @@ class DriverController extends Controller
             ]);
 
         $driver->update(['current_vehicle_id' => null]);
+        AuditLog::record('driver', $driver->id, 'Vehicle Unassigned', "Unassigned from {$prevUid}");
 
         return back()->with('success', 'Driver unassigned from vehicle. Assignment history preserved.');
     }
 
+    /**
+     * Save effective-dated Driver Payment Agreement with Payment Rate History (never changes completed settlements).
+     */
     public function storePaymentSetup(Request $request, Driver $driver): RedirectResponse
     {
         $validated = $request->validate([
@@ -179,6 +550,7 @@ class DriverController extends Controller
             'rate_amount' => ['required', 'numeric', 'min:0'],
             'payment_frequency' => ['required', 'string', 'max:30'],
             'effective_date' => ['nullable', 'date'],
+            'change_reason' => ['nullable', 'string', 'max:500'],
             'notes' => ['nullable', 'string', 'max:500'],
             'pay_agreement' => ['nullable', 'file', 'mimes:pdf,doc,docx,jpg,jpeg,png,webp', 'max:10240'],
         ]);
@@ -192,34 +564,189 @@ class DriverController extends Controller
             );
         }
 
-        $effDate = $validated['effective_date'] ?? null;
+        $effDate = $validated['effective_date'] ?: now()->toDateString();
+        $prevActive = DriverPaymentSetup::where('driver_id', $driver->id)->where('is_active', true)->latest()->first();
+        $prevRate = $prevActive ? (float) $prevActive->rate_amount : null;
+        $newRate = (float) $validated['rate_amount'];
+        $changeType = $prevRate === null ? 'Initial' : ($newRate > $prevRate ? 'Increase' : ($newRate < $prevRate ? 'Decrease' : 'No Change'));
 
-        // Effective-dated history: close previous active setup without deleting or recalculating past settlements
         DriverPaymentSetup::where('driver_id', $driver->id)
             ->where('is_active', true)
             ->update([
                 'is_active' => false,
-                'effective_end_date' => $effDate ?: now()->toDateString(),
+                'effective_end_date' => $effDate,
             ]);
 
         DriverPaymentSetup::create([
             'driver_id' => $driver->id,
             'vehicle_id' => $driver->current_vehicle_id,
-            'vehicle_type' => $validated['vehicle_type'] ?: $driver->currentVehicle?->vehicle_type,
+            'vehicle_type' => ($validated['vehicle_type'] ?? null) ?: $driver->currentVehicle?->vehicle_type,
             'payment_method' => $validated['payment_method'],
-            'rate_amount' => $validated['rate_amount'],
+            'rate_amount' => $newRate,
+            'previous_rate' => $prevRate,
+            'change_type' => $changeType,
+            'change_reason' => ($validated['change_reason'] ?? null) ?: (($validated['notes'] ?? null) ?: 'Updated Payment Agreement'),
+            'updated_by' => $request->user()?->id,
             'payment_frequency' => $validated['payment_frequency'],
             'effective_date' => $effDate,
-            'effective_on_first_load' => empty($effDate),
+            'effective_on_first_load' => empty($validated['effective_date']),
             'agreement_file_name' => $agreementMeta['file_name'] ?? null,
             'agreement_google_drive_file_id' => $agreementMeta['google_drive_file_id'] ?? null,
             'agreement_google_drive_url' => $agreementMeta['google_drive_url'] ?? null,
             'agreement_local_path' => $agreementMeta['local_path'] ?? null,
             'is_active' => true,
-            'notes' => $validated['notes'] ?? null,
+            'notes' => $validated['notes'] ?? $validated['change_reason'] ?? null,
         ]);
 
-        return back()->with('success', 'Effective-dated driver payment setup saved. Previous rate history preserved.');
+        $rateDiff = $prevRate !== null ? "{$prevRate} → {$newRate} ({$changeType})" : "Set to {$newRate}";
+        AuditLog::record('driver', $driver->id, 'Payment Rate Updated', "{$rateDiff} effective {$effDate}. Completed settlements unchanged.");
+        PortalNotification::notifyUser($driver->user_id, 'Payment Rate Updated', "Your payment agreement was updated ({$rateDiff}) effective {$effDate}.", 'payment');
+
+        return back()->with('success', 'Effective-dated driver payment setup saved. Previous rate history and completed settlements preserved.');
+    }
+
+    /**
+     * Assign/record a Load for this driver with strict overlap & availability protection.
+     */
+    public function storeLoad(Request $request, Driver $driver): RedirectResponse
+    {
+        $validated = $request->validate([
+            'vehicle_id' => ['nullable', 'exists:vehicles,id'],
+            'trailer_id' => ['nullable', 'exists:trailers,id'],
+            'dispatcher_id' => ['nullable', 'exists:dispatchers,id'],
+            'pickup_at' => ['required', 'date'],
+            'pickup_location' => ['required', 'string', 'max:255'],
+            'dropoff_at' => ['required', 'date', 'after:pickup_at'],
+            'dropoff_location' => ['required', 'string', 'max:255'],
+            'weight_lbs' => ['nullable', 'integer', 'min:0'],
+            'net_miles' => ['nullable', 'numeric', 'min:0'],
+            'load_price' => ['required', 'numeric', 'min:0'],
+            'dry_run_amount' => ['nullable', 'numeric', 'min:0'],
+            'status' => ['required', Rule::in(Load::STATUSES)],
+            'payment_status' => ['nullable', Rule::in(Load::PAYMENT_STATUSES)],
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $pickup = Carbon::parse($validated['pickup_at']);
+        $dropoff = Carbon::parse($validated['dropoff_at']);
+
+        // Overlap & availability guard (only for active/scheduled loads)
+        if (! in_array($validated['status'], ['Cancelled', 'Completed'], true)) {
+            $avail = $this->availabilityService->checkForLoad($driver, $pickup, $dropoff);
+            if (! $avail['available']) {
+                return back()->withErrors(['pickup_at' => implode(' ', $avail['errors'])]);
+            }
+        }
+
+        $load = Load::create([
+            ...$validated,
+            'company_id' => $driver->company_id,
+            'driver_id' => $driver->id,
+            'vehicle_id' => ($validated['vehicle_id'] ?? null) ?: $driver->current_vehicle_id,
+            'dry_run_amount' => $validated['dry_run_amount'] ?? 0,
+            'payment_status' => ($validated['payment_status'] ?? null) ?: ($validated['status'] === 'Disputed' ? 'Disputed' : 'Unpaid'),
+            'created_by' => $request->user()?->id,
+        ]);
+
+        if (in_array($load->status, ['Assigned', 'In Transit'], true)) {
+            $driver->update(['availability_status' => 'On Load']);
+        }
+
+        AuditLog::record('driver', $driver->id, 'Load Recorded', "{$load->load_uid}: {$load->pickup_location} → {$load->dropoff_location} (\${$load->load_price}, {$load->status})");
+        PortalNotification::notifyUser($driver->user_id, "New Load {$load->load_uid}", "Pickup: {$load->pickup_location} → Drop-off: {$load->dropoff_location} (\${$load->load_price}).", 'load');
+
+        return back()->with('success', "Load {$load->load_uid} recorded successfully.");
+    }
+
+    public function updateLoadStatus(Request $request, Load $load): RedirectResponse
+    {
+        $validated = $request->validate([
+            'status' => ['required', Rule::in(Load::STATUSES)],
+            'payment_status' => ['nullable', Rule::in(Load::PAYMENT_STATUSES)],
+        ]);
+
+        $load->update([
+            'status' => $validated['status'],
+            'payment_status' => $validated['payment_status'] ?? $load->payment_status,
+        ]);
+
+        if ($load->driver_id) {
+            AuditLog::record('driver', $load->driver_id, 'Load Status Updated', "{$load->load_uid} marked {$load->status} (Payment: {$load->payment_status})");
+        }
+
+        return back()->with('success', "Load {$load->load_uid} updated to {$load->status}.");
+    }
+
+    /**
+     * Admin records a driver expense, credit/reimbursement, or authorized deduction (with Google Drive receipt).
+     */
+    public function storeExpense(Request $request, Driver $driver): RedirectResponse
+    {
+        $validated = $request->validate([
+            'entry_type' => ['required', Rule::in(array_keys(DriverExpense::ENTRY_TYPES))],
+            'category' => ['required', Rule::in(array_keys(DriverExpense::CATEGORIES))],
+            'expense_date' => ['required', 'date'],
+            'amount' => ['required', 'numeric', 'min:0'],
+            'who_paid' => ['required', Rule::in(['Driver', 'Company', 'WFT'])],
+            'location_label' => ['nullable', 'string', 'max:255'],
+            'pickup_destination' => ['nullable', 'string', 'max:255'],
+            'dropoff_destination' => ['nullable', 'string', 'max:255'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+            'receipt_image' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'],
+        ]);
+
+        $receiptMeta = null;
+        if ($request->hasFile('receipt_image')) {
+            $receiptMeta = $this->driveService->uploadFile(
+                $request->file('receipt_image'),
+                "Drivers/{$driver->driver_uid}/Receipts",
+                $validated['category']
+            );
+        }
+
+        DriverExpense::create([
+            'driver_id' => $driver->id,
+            'company_id' => $driver->company_id,
+            'vehicle_id' => $driver->current_vehicle_id,
+            'entry_type' => $validated['entry_type'],
+            'category' => $validated['category'],
+            'expense_date' => $validated['expense_date'],
+            'amount' => $validated['amount'],
+            'who_paid' => $validated['who_paid'],
+            'location_label' => $validated['location_label'] ?? null,
+            'pickup_destination' => $validated['pickup_destination'] ?? null,
+            'dropoff_destination' => $validated['dropoff_destination'] ?? null,
+            'receipt_file_name' => $receiptMeta['file_name'] ?? null,
+            'receipt_google_drive_file_id' => $receiptMeta['google_drive_file_id'] ?? null,
+            'receipt_google_drive_url' => $receiptMeta['google_drive_url'] ?? null,
+            'status' => 'Approved',
+            'notes' => $validated['notes'] ?? null,
+            'created_by' => $request->user()?->id,
+        ]);
+
+        AuditLog::record('driver', $driver->id, 'Financial Entry Logged', ucfirst($validated['entry_type']).": {$validated['category']} (\${$validated['amount']})");
+
+        return back()->with('success', 'Expense / credit / deduction recorded.');
+    }
+
+    public function replyMessage(Request $request, Driver $driver): RedirectResponse
+    {
+        $validated = $request->validate([
+            'subject' => ['nullable', 'string', 'max:255'],
+            'body' => ['required', 'string', 'max:2000'],
+        ]);
+
+        PortalMessage::create([
+            'driver_id' => $driver->id,
+            'sender_user_id' => $request->user()->id,
+            'sender_role' => $request->user()->role ?? 'admin',
+            'subject' => $validated['subject'] ?: 'Message from WFT Office',
+            'body' => $validated['body'],
+        ]);
+
+        PortalNotification::notifyUser($driver->user_id, 'New Message from WFT Office', Str::limit($validated['body'], 120), 'message');
+
+        return back()->with('success', 'Message sent to driver inbox.');
     }
 
     public function uploadDocument(Request $request, Driver $driver): RedirectResponse
@@ -237,10 +764,7 @@ class DriverController extends Controller
         );
 
         DriverDocument::updateOrCreate(
-            [
-                'driver_id' => $driver->id,
-                'document_type' => $validated['document_type'],
-            ],
+            ['driver_id' => $driver->id, 'document_type' => $validated['document_type']],
             [
                 'file_name' => $meta['file_name'],
                 'file_size' => $meta['file_size'],
@@ -256,6 +780,7 @@ class DriverController extends Controller
         );
 
         $driver->syncRegistrationStatus();
+        AuditLog::record('driver', $driver->id, 'Document Uploaded', Driver::ALL_DOCUMENT_TYPES[$validated['document_type']].' uploaded to Google Drive.');
 
         return back()->with('success', Driver::ALL_DOCUMENT_TYPES[$validated['document_type']].' uploaded successfully.');
     }
@@ -279,6 +804,7 @@ class DriverController extends Controller
         ]);
 
         $driver->syncRegistrationStatus();
+        AuditLog::record('driver', $driver->id, 'Document Reviewed', Driver::ALL_DOCUMENT_TYPES[$document->document_type]." marked {$validated['status']}.");
 
         return back()->with('success', 'Driver document status updated to '.$validated['status'].'.');
     }
@@ -316,6 +842,8 @@ class DriverController extends Controller
         } catch (\Throwable) {
             // Safe fallback
         }
+
+        AuditLog::record('driver', $driver->id, 'Upload Link Sent', "Secure upload link sent to {$validated['recipient_email']}.");
 
         return back()
             ->with('success', "Secure upload link created for {$validated['recipient_email']}.")

@@ -21,6 +21,10 @@ class DispatcherPaymentAgreement extends Model
         'vehicle_id',
         'payment_method',
         'rate_amount',
+        'previous_rate',
+        'change_type',
+        'change_reason',
+        'updated_by',
         'payment_frequency',
         'effective_date',
         'effective_end_date',
@@ -34,10 +38,16 @@ class DispatcherPaymentAgreement extends Model
 
     protected $casts = [
         'rate_amount' => 'decimal:2',
+        'previous_rate' => 'decimal:2',
         'effective_date' => 'date:Y-m-d',
         'effective_end_date' => 'date:Y-m-d',
         'is_active' => 'boolean',
     ];
+
+    public function updatedByUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'updated_by');
+    }
 
     public function dispatcher(): BelongsTo
     {

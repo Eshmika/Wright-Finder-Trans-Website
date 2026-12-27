@@ -80,6 +80,7 @@ export default function CompanyShow({
 
     const vehicleForm = useForm<VehicleDraft>(emptyVehicle());
     const ownerDriverForm = useForm({ driver_id: "" });
+    const logoForm = useForm<{ logo: File | null }>({ logo: null });
 
     const docsByType = Object.fromEntries(
         (company.documents || []).map((d: CompanyDoc) => [d.document_type, d]),
@@ -203,8 +204,18 @@ export default function CompanyShow({
                             <div className="text-slate-500">{company.phone}</div>
                         </div>
                         <div>
-                            <div className="text-[11px] font-bold uppercase text-slate-400">Address</div>
+                            <div className="text-[11px] font-bold uppercase text-slate-400">Address &amp; Carrier Logo</div>
                             <div className="font-medium text-slate-800 mt-0.5">{company.address}</div>
+                            <form
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    logoForm.post(route("admin.companies.logo.upload", company.id), { forceFormData: true, onSuccess: () => logoForm.reset() });
+                                }}
+                                className="mt-2 flex items-center gap-2"
+                            >
+                                <input type="file" required accept=".jpg,.jpeg,.png,.webp" onChange={(e) => logoForm.setData("logo", e.target.files?.[0] || null)} className="text-[10px] w-36" />
+                                <button type="submit" disabled={logoForm.processing} className="px-2.5 py-1 rounded-lg bg-dark-blue text-white text-[10px] font-bold">Upload Logo</button>
+                            </form>
                         </div>
                     </div>
 
@@ -261,8 +272,8 @@ export default function CompanyShow({
                             </p>
                         </div>
                         <div className="p-6 grid grid-cols-1 lg:grid-cols-3 gap-5 text-xs">
-                            <div className="rounded-2xl border border-slate-200 p-4 space-y-1.5">
-                                <div className="text-[11px] font-extrabold uppercase text-dark-blue">WFT Service Fees</div>
+                            <div className="rounded-2xl border border-slate-200 p-4 space-y-1.5 text-dark-blue">
+                                <div className="text-[11px] font-extrabold uppercase">WFT Service Fees</div>
                                 {agreement ? (
                                     <>
                                         <div>Dispatching: <strong>{agreement.dispatching_enabled ? `${agreement.dispatching_rate_amount || "TBD"} (${agreement.dispatching_pricing_type === "percentage" ? "%" : "$"} / ${agreement.dispatching_billing_frequency})` : "Not selected"}</strong></div>
