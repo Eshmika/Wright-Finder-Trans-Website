@@ -1011,7 +1011,7 @@ export default function DriverShow({
                                                     <th className="py-2 pr-3">Receipt</th>
                                                 </tr>
                                             </thead>
-                                            <tbody className="divide-y divide-slate-100">
+                                            <tbody className="divide-y divide-slate-100 text-slate-600">
                                                 {driver.expenses.map((ex: any) => (
                                                     <tr key={ex.id}>
                                                         <td className="py-2.5 pr-3">{ex.expense_date}</td>
