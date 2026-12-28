@@ -6,16 +6,17 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\AuthActivityLog;
 use App\Models\Driver;
+use App\Models\DriverAccount;
 use App\Models\DriverDocument;
 use App\Models\DriverExpense;
 use App\Models\DriverPaymentSetup;
 use App\Models\Invoice;
 use App\Models\PortalMessage;
 use App\Models\PortalNotification;
-use App\Models\User;
 use App\Services\GoogleDriveService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -24,36 +25,53 @@ class DriverPortalController extends Controller
 {
     public function __construct(private GoogleDriveService $driveService) {}
 
-    private function resolveOwnDriver(Request $request): Driver
+    private function resolveOwnAccount(): DriverAccount
     {
-        return Driver::where('user_id', $request->user()->id)->firstOrFail();
+        /** @var DriverAccount $account */
+        $account = Auth::guard('driver')->user();
+
+        return $account;
+    }
+
+    private function resolveOwnDriver(): Driver
+    {
+        return Driver::findOrFail($this->resolveOwnAccount()->driver_id);
     }
 
     /**
-     * Driver Portal: strictly scoped to the authenticated driver's own records ONLY.
+     * Driver Portal: strictly scoped to the authenticated driver account's OWN records ONLY.
      */
-    public function index(Request $request): Response
+    public function index(): Response
     {
-        $driver = $this->resolveOwnDriver($request);
+        $account = $this->resolveOwnAccount();
+        $driver = $this->resolveOwnDriver();
         $driver->load([
             'company:id,company_uid,legal_name,usdot_number,mc_number',
             'currentVehicle.trailers',
             'documents',
             'activePaymentSetup',
+            'paymentSetups',
             'loads.vehicle:id,vehicle_uid,unit_number,vehicle_type',
             'loads.trailer:id,trailer_uid,trailer_reference_id',
             'expenses',
             'invoices',
             'messages.sender:id,name,role',
+            'messages.senderDriver:id,full_legal_name',
         ]);
 
-        $notifications = PortalNotification::where('user_id', $request->user()->id)
+        $notifications = PortalNotification::where('driver_id', $driver->id)
             ->latest()
             ->take(30)
             ->get();
 
         return Inertia::render('Driver/Portal', [
             'driver' => $driver,
+            'account' => [
+                'username' => $account->username,
+                'email' => $account->email,
+                'last_login_at' => $account->last_login_at,
+                'must_change_password' => $account->must_change_password,
+            ],
             'notifications' => $notifications,
             'documentTypes' => Driver::ALL_DOCUMENT_TYPES,
             'paymentMethods' => DriverPaymentSetup::PAYMENT_METHODS,
@@ -64,35 +82,35 @@ class DriverPortalController extends Controller
     }
 
     /**
-     * Driver resets their own username or password securely.
+     * Driver resets their own username or password on their dedicated DriverAccount.
      */
     public function updateCredentials(Request $request): RedirectResponse
     {
-        $user = $request->user();
-        $driver = $this->resolveOwnDriver($request);
+        $account = $this->resolveOwnAccount();
+        $driver = $this->resolveOwnDriver();
 
         $validated = $request->validate([
-            'username' => ['nullable', 'string', 'max:80', 'regex:/^[A-Za-z0-9._-]+$/', Rule::unique('users', 'username')->ignore($user->id)],
+            'username' => ['nullable', 'string', 'max:80', 'regex:/^[A-Za-z0-9._-]+$/', Rule::unique('driver_accounts', 'username')->ignore($account->id)],
             'password' => ['nullable', 'string', 'min:8', 'confirmed'],
         ]);
 
         $updates = [];
-        if (! empty($validated['username']) && $validated['username'] !== $user->username) {
+        if (! empty($validated['username']) && $validated['username'] !== $account->username) {
             $updates['username'] = $validated['username'];
-            AuthActivityLog::logEvent($user->id, $validated['username'], 'username_updated', 'Driver updated own username', $user->id);
+            AuthActivityLog::logEvent(null, $validated['username'], 'username_updated', 'Driver updated own username', null, $account->id);
         }
         if (! empty($validated['password'])) {
             $updates['password'] = $validated['password'];
             $updates['must_change_password'] = false;
-            AuthActivityLog::logEvent($user->id, $user->username ?: $user->email, 'password_changed', 'Driver updated own password', $user->id);
+            AuthActivityLog::logEvent(null, $account->username, 'password_changed', 'Driver updated own password', null, $account->id);
         }
 
         if (! empty($updates)) {
-            $user->update($updates);
-            AuditLog::record('driver', $driver->id, 'Self-Service Credentials Updated', 'Driver updated portal username/password.');
+            $account->update($updates);
+            AuditLog::record('driver', $driver->id, 'Driver Credentials Updated', 'Driver updated portal username/password.');
         }
 
-        return back()->with('success', 'Your login credentials have been updated.');
+        return back()->with('success', 'Your Driver Portal username / password has been updated.');
     }
 
     /**
@@ -100,7 +118,7 @@ class DriverPortalController extends Controller
      */
     public function uploadDocument(Request $request): RedirectResponse
     {
-        $driver = $this->resolveOwnDriver($request);
+        $driver = $this->resolveOwnDriver();
 
         $validated = $request->validate([
             'document_type' => ['required', Rule::in(array_keys(Driver::ALL_DOCUMENT_TYPES))],
@@ -137,11 +155,11 @@ class DriverPortalController extends Controller
     }
 
     /**
-     * Driver logs expenses/credits/load payments with pickup/drop-off destination, receipt image (Google Drive) & GPS tracking!
+     * Driver logs expenses/credits/load payments with pickup/drop-off destination, date, amount, receipt image (Google Drive) & GPS tracking!
      */
     public function storeExpense(Request $request): RedirectResponse
     {
-        $driver = $this->resolveOwnDriver($request);
+        $driver = $this->resolveOwnDriver();
 
         $validated = $request->validate([
             'category' => ['required', Rule::in(array_keys(DriverExpense::CATEGORIES))],
@@ -191,20 +209,20 @@ class DriverPortalController extends Controller
             'receipt_google_drive_url' => $receiptMeta['google_drive_url'] ?? null,
             'status' => 'Pending',
             'notes' => $validated['notes'] ?? null,
-            'created_by' => $request->user()->id,
+            'created_by' => null,
         ]);
 
         AuditLog::record('driver', $driver->id, 'Driver Expense Logged', "{$validated['category']} (\${$validated['amount']}) logged via Driver Portal.");
 
-        return back()->with('success', 'Expense entry and receipt saved successfully.');
+        return back()->with('success', 'Expense entry, GPS location, and receipt saved successfully.');
     }
 
     /**
      * Driver views their OWN invoice only (strictly verified against driver_id).
      */
-    public function showInvoice(Request $request, Invoice $invoice): Response
+    public function showInvoice(Invoice $invoice): Response
     {
-        $driver = $this->resolveOwnDriver($request);
+        $driver = $this->resolveOwnDriver();
         abort_unless($invoice->driver_id === $driver->id, 403, 'You can only view your own payment statements.');
 
         $invoice->load([
@@ -227,7 +245,7 @@ class DriverPortalController extends Controller
 
     public function sendMessage(Request $request): RedirectResponse
     {
-        $driver = $this->resolveOwnDriver($request);
+        $driver = $this->resolveOwnDriver();
 
         $validated = $request->validate([
             'subject' => ['nullable', 'string', 'max:255'],
@@ -236,7 +254,8 @@ class DriverPortalController extends Controller
 
         PortalMessage::create([
             'driver_id' => $driver->id,
-            'sender_user_id' => $request->user()->id,
+            'sender_user_id' => null,
+            'sender_driver_id' => $driver->id,
             'sender_role' => 'driver',
             'subject' => $validated['subject'] ?: 'Message from Driver',
             'body' => $validated['body'],
@@ -245,9 +264,11 @@ class DriverPortalController extends Controller
         return back()->with('success', 'Message sent to WFT Dispatch / Admin.');
     }
 
-    public function markNotificationsRead(Request $request): RedirectResponse
+    public function markNotificationsRead(): RedirectResponse
     {
-        PortalNotification::where('user_id', $request->user()->id)
+        $driver = $this->resolveOwnDriver();
+
+        PortalNotification::where('driver_id', $driver->id)
             ->whereNull('read_at')
             ->update(['read_at' => now()]);
 

@@ -10,6 +10,7 @@ class PortalMessage extends Model
     protected $fillable = [
         'driver_id',
         'sender_user_id',
+        'sender_driver_id',
         'sender_role',
         'subject',
         'body',
@@ -28,5 +29,10 @@ class PortalMessage extends Model
     public function sender(): BelongsTo
     {
         return $this->belongsTo(User::class, 'sender_user_id');
+    }
+
+    public function senderDriver(): BelongsTo
+    {
+        return $this->belongsTo(Driver::class, 'sender_driver_id');
     }
 }

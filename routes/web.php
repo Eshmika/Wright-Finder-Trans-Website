@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\RegistrationController;
 use App\Http\Controllers\Admin\RegistrationReviewController;
 use App\Http\Controllers\Admin\VehicleController;
 use App\Http\Controllers\Auth\ForcePasswordChangeController;
+use App\Http\Controllers\Driver\DriverAuthController;
 use App\Http\Controllers\Driver\DriverPortalController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PublicUpload\DocumentUploadController;
@@ -133,15 +134,28 @@ Route::middleware(['auth', 'role:admin,dispatcher'])->group(function () {
     });
 });
 
-// Driver Portal (Strictly scoped to the authenticated driver's own records ONLY)
-Route::middleware(['auth', 'role:driver'])->prefix('driver')->name('driver.portal.')->group(function () {
-    Route::get('/portal', [DriverPortalController::class, 'index'])->name('index');
-    Route::post('/portal/credentials', [DriverPortalController::class, 'updateCredentials'])->name('credentials');
-    Route::post('/portal/documents', [DriverPortalController::class, 'uploadDocument'])->name('documents.upload');
-    Route::post('/portal/expenses', [DriverPortalController::class, 'storeExpense'])->name('expenses.store');
-    Route::get('/portal/invoices/{invoice}', [DriverPortalController::class, 'showInvoice'])->name('invoices.show');
-    Route::post('/portal/messages', [DriverPortalController::class, 'sendMessage'])->name('messages.store');
-    Route::post('/portal/notifications/read', [DriverPortalController::class, 'markNotificationsRead'])->name('notifications.read');
+// Dedicated Driver Portal Authentication & Portal (completely independent of Admin accounts!)
+Route::prefix('driver')->group(function () {
+    Route::get('/login', [DriverAuthController::class, 'showLogin'])->name('driver.login');
+    Route::post('/login', [DriverAuthController::class, 'login'])->name('driver.login.store');
+
+    Route::middleware('driver.auth')->group(function () {
+        Route::get('/change-password', [DriverAuthController::class, 'showForcePasswordChange'])
+            ->name('driver.password.force-change.show');
+        Route::post('/change-password', [DriverAuthController::class, 'updateForcePasswordChange'])
+            ->name('driver.password.force-change.update');
+        Route::post('/logout', [DriverAuthController::class, 'logout'])->name('driver.logout');
+
+        Route::name('driver.portal.')->group(function () {
+            Route::get('/portal', [DriverPortalController::class, 'index'])->name('index');
+            Route::post('/portal/credentials', [DriverPortalController::class, 'updateCredentials'])->name('credentials');
+            Route::post('/portal/documents', [DriverPortalController::class, 'uploadDocument'])->name('documents.upload');
+            Route::post('/portal/expenses', [DriverPortalController::class, 'storeExpense'])->name('expenses.store');
+            Route::get('/portal/invoices/{invoice}', [DriverPortalController::class, 'showInvoice'])->name('invoices.show');
+            Route::post('/portal/messages', [DriverPortalController::class, 'sendMessage'])->name('messages.store');
+            Route::post('/portal/notifications/read', [DriverPortalController::class, 'markNotificationsRead'])->name('notifications.read');
+        });
+    });
 });
 
 require __DIR__.'/auth.php';

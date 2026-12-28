@@ -1,8 +1,14 @@
-import { Head, Link, router, useForm, usePage } from "@inertiajs/react";
+import { Head, Link, router, useForm } from "@inertiajs/react";
 import { useState } from "react";
 
 interface Props {
     driver: any;
+    account: {
+        username: string;
+        email: string;
+        last_login_at?: string | null;
+        must_change_password?: boolean;
+    };
     notifications: any[];
     documentTypes: Record<string, string>;
     paymentMethods: Record<string, string>;
@@ -17,11 +23,12 @@ type PortalSection =
     | "loads"
     | "expenses"
     | "earnings"
+    | "payments"
     | "notifications"
     | "inbox";
 
 const INPUT_BASE =
-    "h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-dark-blue focus:outline-none";
+    "h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-dark-blue focus:outline-none focus:ring-2 focus:ring-dark-blue/15";
 
 const LABEL_BASE =
     "block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1";
@@ -32,6 +39,8 @@ function pill(status: string) {
         Active: "bg-emerald-50 text-emerald-700 border-emerald-200",
         Completed: "bg-emerald-50 text-emerald-700 border-emerald-200",
         Paid: "bg-emerald-50 text-emerald-700 border-emerald-200",
+        Assigned: "bg-blue-50 text-dark-blue border-blue-200",
+        "In Transit": "bg-blue-50 text-dark-blue border-blue-200",
         "Pending Review": "bg-amber-50 text-amber-800 border-amber-200",
         Pending: "bg-amber-50 text-amber-800 border-amber-200",
         Unpaid: "bg-amber-50 text-amber-800 border-amber-200",
@@ -43,20 +52,37 @@ function pill(status: string) {
     return map[status] || "bg-slate-100 text-slate-700 border-slate-200";
 }
 
+function expiryState(expiresAt?: string | null): "expired" | "expiring" | null {
+    if (!expiresAt) return null;
+    const diffDays = Math.ceil((new Date(expiresAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+    if (diffDays < 0) return "expired";
+    if (diffDays <= 30) return "expiring";
+    return null;
+}
+
+const QUICK_EXPENSE_CHIPS = [
+    { key: "gas_fuel", label: "Gas / Fuel" },
+    { key: "credit", label: "Credit" },
+    { key: "load_payment", label: "Load Payment" },
+    { key: "tolls", label: "Tolls" },
+    { key: "repairs", label: "Repairs" },
+    { key: "cash_advance", label: "Cash Advance" },
+];
+
 export default function DriverPortal({
     driver,
+    account,
     notifications,
     documentTypes,
     paymentMethods,
     expenseCategories,
     flashSuccess,
 }: Props) {
-    const user = (usePage().props as any).auth?.user;
     const [section, setSection] = useState<PortalSection>("profile");
     const [gpsStatus, setGpsStatus] = useState<string>("");
 
     const credForm = useForm({
-        username: user?.username || "",
+        username: account.username || "",
         password: "",
         password_confirmation: "",
     });
@@ -108,7 +134,7 @@ export default function DriverPortal({
                     gps_latitude: pos.coords.latitude.toFixed(6),
                     gps_longitude: pos.coords.longitude.toFixed(6),
                 });
-                setGpsStatus(`✓ GPS Captured (${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)})`);
+                setGpsStatus(`GPS Captured (${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)})`);
             },
             (err) => {
                 setGpsStatus(`GPS unavailable: ${err.message}`);
@@ -118,40 +144,56 @@ export default function DriverPortal({
     };
 
     const unreadCount = notifications.filter((n) => !n.read_at).length;
+    const docsByType = Object.fromEntries((driver.documents || []).map((d: any) => [d.document_type, d]));
+    const expiringDocCount = Object.values(docsByType).filter((d: any) => expiryState(d?.expires_at) !== null).length;
+
+    const totalGrossLoads = (driver.loads || [])
+        .filter((l: any) => l.status === "Completed")
+        .reduce((sum: number, l: any) => sum + Number(l.load_price || 0), 0);
+    const totalSettledTakeHome = (driver.invoices || []).reduce(
+        (sum: number, inv: any) => sum + Number(inv.final_driver_settlement || 0),
+        0,
+    );
 
     const navItems: { id: PortalSection; label: string; badge?: number }[] = [
         { id: "profile", label: "My Profile & Security" },
-        { id: "documents", label: "My Documents" },
-        { id: "vehicle", label: "My Vehicle" },
+        { id: "documents", label: "My Documents", badge: expiringDocCount || undefined },
+        { id: "vehicle", label: "My Assigned Vehicle" },
         { id: "loads", label: `My Loads (${driver.loads?.length || 0})` },
         { id: "expenses", label: "Log Expenses & GPS" },
-        { id: "earnings", label: `My Earnings & Invoices (${driver.invoices?.length || 0})` },
-        { id: "notifications", label: "Notifications", badge: unreadCount },
-        { id: "inbox", label: `Inbox / Messages (${driver.messages?.length || 0})` },
+        { id: "earnings", label: "My Earnings & Pay Rate" },
+        { id: "payments", label: `My Payments (${driver.invoices?.length || 0})` },
+        { id: "notifications", label: "Notifications", badge: unreadCount || undefined },
+        { id: "inbox", label: `Inbox (${driver.messages?.length || 0})` },
     ];
-
-    const docsByType = Object.fromEntries((driver.documents || []).map((d: any) => [d.document_type, d]));
 
     return (
         <div className="min-h-screen bg-slate-50 font-poppins flex flex-col">
             <Head title={`Driver Portal - ${driver.full_legal_name}`} />
 
             {/* Top WFT Red Banner */}
-            <header className="bg-vivid-red text-white shadow-lg border-b border-red-600/40 px-4 sm:px-6 py-3 flex items-center justify-between">
+            <header className="bg-vivid-red text-white shadow-lg border-b border-red-600/40 px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                     <div className="p-1.5 bg-white rounded-xl shadow">
                         <img src="/storage/images/logo.webp" alt="Wright Finder Trans" className="h-8 w-auto object-contain" />
                     </div>
                     <div>
                         <div className="text-sm font-black tracking-wide uppercase">Wright Finder Trans — Driver Portal</div>
-                        <div className="text-[11px] text-white/85">Welcome, {driver.full_legal_name} ({driver.driver_uid}) &bull; Drive Safe. We&apos;re Here to Support You.</div>
+                        <div className="text-[11px] text-white/85">
+                            Welcome, {driver.full_legal_name} ({driver.driver_uid}) &bull; @{account.username} &bull; Drive Safe. We&apos;re Here to Support You.
+                        </div>
                     </div>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2.5">
                     <span className="hidden sm:inline-block px-2.5 py-1 rounded-full bg-white/20 text-[11px] font-bold">
                         {driver.availability_status || "Available"}
                     </span>
-                    <Link href={route("logout")} method="post" as="button" className="px-3.5 py-1.5 rounded-xl bg-black/25 hover:bg-black/40 text-xs font-bold border border-white/20">
+                    <Link
+                        href={route("driver.logout")}
+                        method="post"
+                        as="button"
+                        className="px-3.5 py-1.5 rounded-xl bg-black/25 hover:bg-black/40 text-xs font-bold border border-white/20"
+                    >
                         Log Out
                     </Link>
                 </div>
@@ -189,13 +231,20 @@ export default function DriverPortal({
                         </div>
                     )}
 
-                    {/* 1. MY PROFILE & CREDENTIALS */}
+                    {/* 1. MY PROFILE & SECURITY */}
                     {section === "profile" && (
                         <div className="space-y-5 text-xs">
                             <div className="bg-white border border-slate-200 rounded-3xl shadow-sm overflow-hidden">
-                                <div className="bg-dark-blue px-6 py-4 text-white">
-                                    <h2 className="text-sm font-bold">My Driver Profile</h2>
-                                    <p className="text-[11px] text-white/75">Permanent Driver ID: {driver.driver_uid}</p>
+                                <div className="bg-dark-blue px-6 py-4 text-white flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                        <h2 className="text-sm font-bold">My Driver Profile</h2>
+                                        <p className="text-[11px] text-white/75">
+                                            Permanent Driver ID: {driver.driver_uid} &bull; Dedicated Driver Login: @{account.username}
+                                        </p>
+                                    </div>
+                                    <span className="px-3 py-1 rounded-full bg-white/15 text-[11px] font-bold">
+                                        {driver.status}
+                                    </span>
                                 </div>
                                 <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-5 text-slate-700">
                                     <div className="space-y-1.5">
@@ -210,6 +259,7 @@ export default function DriverPortal({
                                         <div><span className="text-slate-400">License Expiration:</span> {driver.license_expires_at}</div>
                                         <div><span className="text-slate-400">Medical Card Expiration:</span> {driver.medical_card_expires_at || "—"}</div>
                                         <div><span className="text-slate-400">Emergency Contact:</span> {driver.emergency_contact_name || "—"} ({driver.emergency_contact_phone || "—"})</div>
+                                        <div><span className="text-slate-400">Last Login:</span> {account.last_login_at ? new Date(account.last_login_at).toLocaleString() : "Just now"}</div>
                                     </div>
                                 </div>
                             </div>
@@ -225,13 +275,27 @@ export default function DriverPortal({
                             >
                                 <div className="bg-dark-blue px-6 py-4 text-white">
                                     <h3 className="text-sm font-bold">Reset My Username or Password</h3>
+                                    <p className="text-[11px] text-white/75">Update your dedicated Driver Portal username or set a new password anytime.</p>
                                 </div>
-                                <div className="p-6 grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
-                                    <div><label className={LABEL_BASE}>Username</label><input value={credForm.data.username} onChange={(e) => credForm.setData("username", e.target.value)} className={INPUT_BASE} /></div>
-                                    <div><label className={LABEL_BASE}>New Password (min 8 chars)</label><input type="password" value={credForm.data.password} onChange={(e) => credForm.setData("password", e.target.value)} className={INPUT_BASE} /></div>
-                                    <div><label className={LABEL_BASE}>Confirm New Password</label><input type="password" value={credForm.data.password_confirmation} onChange={(e) => credForm.setData("password_confirmation", e.target.value)} className={INPUT_BASE} /></div>
+                                <div className="p-6 grid grid-cols-1 sm:grid-cols-3 gap-4 items-start">
+                                    <div>
+                                        <label className={LABEL_BASE}>Driver Username</label>
+                                        <input value={credForm.data.username} onChange={(e) => credForm.setData("username", e.target.value)} className={INPUT_BASE} />
+                                        {credForm.errors.username && <p className="text-vivid-red font-bold mt-1">{credForm.errors.username}</p>}
+                                    </div>
+                                    <div>
+                                        <label className={LABEL_BASE}>New Password (min 8 chars)</label>
+                                        <input type="password" value={credForm.data.password} onChange={(e) => credForm.setData("password", e.target.value)} className={INPUT_BASE} />
+                                        {credForm.errors.password && <p className="text-vivid-red font-bold mt-1">{credForm.errors.password}</p>}
+                                    </div>
+                                    <div>
+                                        <label className={LABEL_BASE}>Confirm New Password</label>
+                                        <input type="password" value={credForm.data.password_confirmation} onChange={(e) => credForm.setData("password_confirmation", e.target.value)} className={INPUT_BASE} />
+                                    </div>
                                     <div className="sm:col-span-3 flex justify-end">
-                                        <button type="submit" disabled={credForm.processing} className="px-6 py-2 rounded-xl bg-vivid-red text-white font-bold">Update Login Credentials</button>
+                                        <button type="submit" disabled={credForm.processing} className="px-6 py-2.5 rounded-xl bg-vivid-red hover:bg-red-700 text-white font-bold">
+                                            {credForm.processing ? "Saving..." : "Update Login Credentials"}
+                                        </button>
                                     </div>
                                 </div>
                             </form>
@@ -242,7 +306,8 @@ export default function DriverPortal({
                     {section === "documents" && (
                         <div className="bg-white border border-slate-200 rounded-3xl shadow-sm overflow-hidden text-xs">
                             <div className="bg-dark-blue px-6 py-4 text-white">
-                                <h2 className="text-sm font-bold">My Compliance Documents (Google Drive Upload)</h2>
+                                <h2 className="text-sm font-bold">My Compliance &amp; Expiring Documents (Google Drive Upload)</h2>
+                                <p className="text-[11px] text-white/75">Upload renewed CDL, Medical Certificate, MVR, or other documents directly to WFT Google Drive.</p>
                             </div>
                             <div className="p-6 space-y-5">
                                 <form
@@ -261,18 +326,33 @@ export default function DriverPortal({
                                             {Object.entries(documentTypes).map(([k, lbl]) => <option key={k} value={k}>{lbl}</option>)}
                                         </select>
                                     </div>
-                                    <div><label className={LABEL_BASE}>Expiration Date</label><input type="date" value={docForm.data.expires_at} onChange={(e) => docForm.setData("expires_at", e.target.value)} className={INPUT_BASE} /></div>
-                                    <div><label className={LABEL_BASE}>File *</label><input type="file" required accept=".pdf,.jpg,.jpeg,.png,.webp" onChange={(e) => docForm.setData("file", e.target.files?.[0] || null)} className="h-10 w-full rounded-xl border border-slate-300 bg-white px-2 py-2 text-[11px]" /></div>
-                                    <button type="submit" disabled={docForm.processing} className="h-10 rounded-xl bg-vivid-red text-white font-bold">Upload to Drive</button>
+                                    <div><label className={LABEL_BASE}>New Expiration Date</label><input type="date" value={docForm.data.expires_at} onChange={(e) => docForm.setData("expires_at", e.target.value)} className={INPUT_BASE} /></div>
+                                    <div><label className={LABEL_BASE}>Document File *</label><input type="file" required accept=".pdf,.jpg,.jpeg,.png,.webp" onChange={(e) => docForm.setData("file", e.target.files?.[0] || null)} className="h-10 w-full rounded-xl border border-slate-300 bg-white px-2 py-2 text-[11px]" /></div>
+                                    <button type="submit" disabled={docForm.processing} className="h-10 rounded-xl bg-vivid-red hover:bg-red-700 text-white font-bold">
+                                        {docForm.processing ? "Uploading..." : "Upload to Drive"}
+                                    </button>
                                 </form>
 
                                 <div className="divide-y divide-slate-100">
                                     {Object.entries(documentTypes).map(([k, lbl]) => {
                                         const doc = docsByType[k];
+                                        const exp = expiryState(doc?.expires_at);
                                         return (
                                             <div key={k} className="py-3 flex flex-wrap items-center justify-between gap-2">
                                                 <div>
-                                                    <div className="font-bold text-slate-900">{lbl}</div>
+                                                    <div className="font-bold text-slate-900 flex items-center gap-2">
+                                                        <span>{lbl}</span>
+                                                        {exp === "expired" && (
+                                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-800 border border-red-300">
+                                                                Expired — Re-upload Required
+                                                            </span>
+                                                        )}
+                                                        {exp === "expiring" && (
+                                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                                                                Expiring Soon
+                                                            </span>
+                                                        )}
+                                                    </div>
                                                     <div className="text-[11px] text-slate-500">Expires: {doc?.expires_at || "—"}</div>
                                                 </div>
                                                 <div className="flex items-center gap-3">
@@ -324,12 +404,13 @@ export default function DriverPortal({
                             <div className="p-6 overflow-x-auto">
                                 {driver.loads?.length === 0 ? <p className="text-slate-400 text-center py-6">No loads assigned yet.</p> : (
                                     <table className="w-full text-left">
-                                        <thead><tr className="border-b border-slate-200 text-[10px] font-bold uppercase text-slate-400"><th className="py-2 pr-3">Load ID</th><th className="py-2 pr-3">Pickup &rarr; Drop-off</th><th className="py-2 pr-3">Miles</th><th className="py-2 pr-3">Gross Price</th><th className="py-2">Status</th></tr></thead>
+                                        <thead><tr className="border-b border-slate-200 text-[10px] font-bold uppercase text-slate-400"><th className="py-2 pr-3">Load ID</th><th className="py-2 pr-3">Pickup &rarr; Drop-off</th><th className="py-2 pr-3">Truck</th><th className="py-2 pr-3">Miles</th><th className="py-2 pr-3">Gross Price</th><th className="py-2">Status</th></tr></thead>
                                         <tbody className="divide-y divide-slate-100">
                                             {driver.loads.map((l: any) => (
                                                 <tr key={l.id}>
                                                     <td className="py-2.5 pr-3 font-extrabold text-dark-blue">{l.load_uid}</td>
                                                     <td className="py-2.5 pr-3">{l.pickup_location} &rarr; {l.dropoff_location}</td>
+                                                    <td className="py-2.5 pr-3">{l.vehicle?.vehicle_uid || "—"}</td>
                                                     <td className="py-2.5 pr-3">{l.net_miles || "—"}</td>
                                                     <td className="py-2.5 pr-3 font-bold">${l.load_price}</td>
                                                     <td className="py-2.5"><span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${pill(l.status)}`}>{l.status}</span></td>
@@ -346,10 +427,31 @@ export default function DriverPortal({
                     {section === "expenses" && (
                         <div className="bg-white border border-slate-200 rounded-3xl shadow-sm overflow-hidden text-xs">
                             <div className="bg-dark-blue px-6 py-4 text-white">
-                                <h2 className="text-sm font-bold">Log Trip Expenses, Credits &amp; Receipts (GPS + Google Drive)</h2>
-                                <p className="text-[11px] text-white/75">Choose Gas/Fuel, Credit, Load Payment, Repairs, Tolls — enter pickup/drop-off destination, date, amount, receipt image, and track with GPS.</p>
+                                <h2 className="text-sm font-bold">Log Trip Expenses, Credits &amp; Load Payments (GPS + Google Drive)</h2>
+                                <p className="text-[11px] text-white/75">Choose Gas/Fuel, Credit, Load Payment, Repairs, Tolls — enter pickup &amp; drop-off destination, date, amount, upload receipt image, and track with GPS.</p>
                             </div>
                             <div className="p-6 space-y-6">
+                                {/* Quick-Select Category Chips */}
+                                <div>
+                                    <div className={LABEL_BASE}>Quick Select Expense / Entry Type</div>
+                                    <div className="flex flex-wrap gap-2">
+                                        {QUICK_EXPENSE_CHIPS.map((chip) => (
+                                            <button
+                                                key={chip.key}
+                                                type="button"
+                                                onClick={() => expForm.setData("category", chip.key)}
+                                                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition ${
+                                                    expForm.data.category === chip.key
+                                                        ? "bg-vivid-red text-white border-vivid-red shadow-sm"
+                                                        : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100"
+                                                }`}
+                                            >
+                                                {chip.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
                                 <form
                                     onSubmit={(e) => {
                                         e.preventDefault();
@@ -364,7 +466,7 @@ export default function DriverPortal({
                                     className="p-5 rounded-2xl bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-4 items-end"
                                 >
                                     <div>
-                                        <label className={LABEL_BASE}>Category *</label>
+                                        <label className={LABEL_BASE}>Expense Category *</label>
                                         <select value={expForm.data.category} onChange={(e) => expForm.setData("category", e.target.value)} className={INPUT_BASE}>
                                             {Object.entries(expenseCategories).map(([k, lbl]) => <option key={k} value={k}>{lbl}</option>)}
                                         </select>
@@ -382,7 +484,7 @@ export default function DriverPortal({
                                     <div>
                                         <label className={LABEL_BASE}>GPS Location Tracking</label>
                                         <button type="button" onClick={captureGps} className="h-10 w-full rounded-xl bg-dark-purple hover:bg-purple text-white font-bold">
-                                            Capture Current GPS
+                                            Track with GPS
                                         </button>
                                         {gpsStatus && <div className="text-[10px] font-bold text-emerald-700 mt-1">{gpsStatus}</div>}
                                     </div>
@@ -394,7 +496,7 @@ export default function DriverPortal({
                                 {driver.expenses?.length > 0 && (
                                     <div className="overflow-x-auto">
                                         <table className="w-full text-left">
-                                            <thead><tr className="border-b border-slate-200 text-[10px] font-bold uppercase text-slate-400"><th className="py-2 pr-3">Date</th><th className="py-2 pr-3">Category</th><th className="py-2 pr-3">Route / Stop</th><th className="py-2 pr-3">Amount</th><th className="py-2 pr-3">GPS</th><th className="py-2">Receipt</th></tr></thead>
+                                            <thead><tr className="border-b border-slate-200 text-[10px] font-bold uppercase text-slate-400"><th className="py-2 pr-3">Date</th><th className="py-2 pr-3">Category</th><th className="py-2 pr-3">Pickup &rarr; Drop-off / Stop</th><th className="py-2 pr-3">Amount</th><th className="py-2 pr-3">GPS</th><th className="py-2">Receipt</th></tr></thead>
                                             <tbody className="divide-y divide-slate-100">
                                                 {driver.expenses.map((ex: any) => (
                                                     <tr key={ex.id}>
@@ -422,16 +524,73 @@ export default function DriverPortal({
                         </div>
                     )}
 
-                    {/* 6. MY EARNINGS & INVOICES */}
+                    {/* 6. MY EARNINGS & PAY RATE */}
                     {section === "earnings" && (
+                        <div className="space-y-5 text-xs">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+                                    <div className="text-[10px] font-bold uppercase text-slate-400">Active Pay Rate</div>
+                                    <div className="text-lg font-black text-dark-blue mt-1">
+                                        {driver.active_payment_setup
+                                            ? `${driver.active_payment_setup.payment_method === "percentage_of_load" ? `${driver.active_payment_setup.rate_amount}%` : `$${driver.active_payment_setup.rate_amount}`} (${driver.active_payment_setup.payment_frequency})`
+                                            : "Not Set Yet"}
+                                    </div>
+                                    <div className="text-[11px] text-slate-500 mt-0.5">
+                                        {driver.active_payment_setup ? paymentMethods[driver.active_payment_setup.payment_method] : "Calculated on Gross Load Income"}
+                                    </div>
+                                </div>
+                                <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+                                    <div className="text-[10px] font-bold uppercase text-slate-400">Completed Gross Load Income</div>
+                                    <div className="text-2xl font-black text-emerald-700 mt-1">${totalGrossLoads.toFixed(2)}</div>
+                                </div>
+                                <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+                                    <div className="text-[10px] font-bold uppercase text-slate-400">Total Settled Take-Home</div>
+                                    <div className="text-2xl font-black text-dark-purple mt-1">${totalSettledTakeHome.toFixed(2)}</div>
+                                </div>
+                            </div>
+
+                            <div className="bg-white border border-slate-200 rounded-3xl shadow-sm overflow-hidden">
+                                <div className="bg-dark-blue px-6 py-4 text-white">
+                                    <h2 className="text-sm font-bold">My Payment Agreement &amp; Rate History</h2>
+                                    <p className="text-[11px] text-white/75">Driver pay is always calculated from Gross Load Income before fuel or expenses are deducted.</p>
+                                </div>
+                                <div className="p-6 overflow-x-auto">
+                                    {!driver.payment_setups?.length ? (
+                                        <p className="text-slate-400 text-center py-6">No payment agreements recorded yet.</p>
+                                    ) : (
+                                        <table className="w-full text-left">
+                                            <thead><tr className="border-b border-slate-200 text-[10px] font-bold uppercase text-slate-400"><th className="py-2 pr-3">Payment Type</th><th className="py-2 pr-3">Rate / Amount</th><th className="py-2 pr-3">Frequency</th><th className="py-2 pr-3">Effective Date</th><th className="py-2 pr-3">Status</th><th className="py-2">Agreement</th></tr></thead>
+                                            <tbody className="divide-y divide-slate-100">
+                                                {driver.payment_setups.map((p: any) => (
+                                                    <tr key={p.id}>
+                                                        <td className="py-2.5 pr-3 font-bold text-slate-900">{paymentMethods[p.payment_method] || p.payment_method}</td>
+                                                        <td className="py-2.5 pr-3 font-extrabold text-dark-blue">{p.payment_method === "percentage_of_load" ? `${p.rate_amount}%` : `$${p.rate_amount}`}</td>
+                                                        <td className="py-2.5 pr-3">{p.payment_frequency}</td>
+                                                        <td className="py-2.5 pr-3">{p.effective_date || "First Load"}</td>
+                                                        <td className="py-2.5 pr-3">
+                                                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${p.is_active ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-slate-100 text-slate-500 border-slate-200"}`}>
+                                                                {p.is_active ? "Active" : "Historical"}
+                                                            </span>
+                                                        </td>
+                                                        <td className="py-2.5">
+                                                            {p.agreement_google_drive_url ? <a href={p.agreement_google_drive_url} target="_blank" rel="noreferrer" className="text-dark-blue underline font-bold">Download</a> : "—"}
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* 7. MY PAYMENTS / STATEMENTS */}
+                    {section === "payments" && (
                         <div className="bg-white border border-slate-200 rounded-3xl shadow-sm overflow-hidden text-xs">
                             <div className="bg-dark-blue px-6 py-4 text-white">
-                                <h2 className="text-sm font-bold">My Earnings &amp; Payment Statements</h2>
-                                {driver.active_payment_setup && (
-                                    <p className="text-[11px] text-white/75">
-                                        Current Pay Rate: {paymentMethods[driver.active_payment_setup.payment_method] || driver.active_payment_setup.payment_method} ({driver.active_payment_setup.rate_amount}, {driver.active_payment_setup.payment_frequency})
-                                    </p>
-                                )}
+                                <h2 className="text-sm font-bold">My Payment Statements &amp; Invoices</h2>
+                                <p className="text-[11px] text-white/75">View, print, or download PDF copies of your own weekly settlements.</p>
                             </div>
                             <div className="p-6 overflow-x-auto">
                                 {driver.invoices?.length === 0 ? <p className="text-slate-400 text-center py-6">No payment statements issued yet.</p> : (
@@ -458,7 +617,7 @@ export default function DriverPortal({
                         </div>
                     )}
 
-                    {/* 7. NOTIFICATIONS */}
+                    {/* 8. NOTIFICATIONS */}
                     {section === "notifications" && (
                         <div className="bg-white border border-slate-200 rounded-3xl shadow-sm overflow-hidden text-xs">
                             <div className="bg-dark-blue px-6 py-4 text-white flex justify-between items-center">
@@ -483,7 +642,7 @@ export default function DriverPortal({
                         </div>
                     )}
 
-                    {/* 8. INBOX / MESSAGES */}
+                    {/* 9. INBOX / MESSAGES */}
                     {section === "inbox" && (
                         <div className="bg-white border border-slate-200 rounded-3xl shadow-sm overflow-hidden text-xs">
                             <div className="bg-dark-blue px-6 py-4 text-white"><h2 className="text-sm font-bold">Inbox — Message WFT Dispatch &amp; Admin</h2></div>
@@ -498,7 +657,7 @@ export default function DriverPortal({
                                     {driver.messages?.length === 0 ? <p className="text-slate-400 text-center py-6">No messages yet.</p> : driver.messages.map((m: any) => (
                                         <div key={m.id} className={`p-3.5 rounded-2xl border ${m.sender_role === "driver" ? "bg-blue-50/70 border-blue-200" : "bg-slate-50 border-slate-200"}`}>
                                             <div className="flex justify-between font-bold text-slate-800">
-                                                <span>{m.sender?.name || m.sender_role} ({m.sender_role}){m.subject ? ` — ${m.subject}` : ""}</span>
+                                                <span>{m.sender_driver?.full_legal_name || m.sender?.name || m.sender_role} ({m.sender_role}){m.subject ? ` — ${m.subject}` : ""}</span>
                                                 <span className="text-[10px] text-slate-400">{new Date(m.created_at).toLocaleString()}</span>
                                             </div>
                                             <p className="text-slate-700 mt-1">{m.body}</p>

@@ -1,6 +1,15 @@
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
-import { Head, Link, router, useForm } from "@inertiajs/react";
+import { Head, Link, router, useForm, usePage } from "@inertiajs/react";
 import { useState } from "react";
+
+interface DriverCredentialsFlash {
+    username: string;
+    email: string;
+    password?: string | null;
+    must_change_password: boolean;
+    login_url: string;
+    email_sent: boolean;
+}
 
 interface Props {
     driver: any;
@@ -26,9 +35,11 @@ interface Props {
     };
     auditLogs: any[];
     authLogs: any[];
+    driverLoginUrl: string;
     isAdmin: boolean;
     flashSuccess?: string | null;
     generatedUploadLink?: string | null;
+    driverCredentials?: DriverCredentialsFlash | null;
 }
 
 type ProfileTab =
@@ -88,15 +99,20 @@ export default function DriverShow({
     defaultPayPeriod,
     auditLogs,
     authLogs,
+    driverLoginUrl,
     isAdmin,
     flashSuccess,
     generatedUploadLink,
+    driverCredentials,
 }: Props) {
-    const [tab, setTab] = useState<ProfileTab>("overview");
+    const pageErrors = (usePage().props as any).errors || {};
+    const [tab, setTab] = useState<ProfileTab>(driverCredentials ? "portal" : "overview");
     const [editingProfile, setEditingProfile] = useState(false);
     const [uploadType, setUploadType] = useState<string | null>(null);
     const [reviewDoc, setReviewDoc] = useState<any | null>(null);
     const [showInvoiceModal, setShowInvoiceModal] = useState(false);
+    const [copiedLoginUrl, setCopiedLoginUrl] = useState(false);
+    const [copiedCreds, setCopiedCreds] = useState(false);
 
     // Edit Driver Profile + Emergency Contact form
     const editForm = useForm({
@@ -218,7 +234,7 @@ export default function DriverShow({
 
     const portalForm = useForm({
         action: "create_or_update",
-        username: driver.user?.username || "",
+        username: driver.portal_account?.username || "",
         password: "",
     });
 
@@ -633,10 +649,10 @@ export default function DriverShow({
                                                 <th className="py-2">Reason</th>
                                             </tr>
                                         </thead>
-                                        <tbody className="divide-y divide-slate-100">
+                                        <tbody className="divide-y divide-slate-100 text-slate-900">
                                             {driver.assignments.map((a: any) => (
                                                 <tr key={a.id}>
-                                                    <td className="py-2.5 pr-3 font-bold text-slate-900">{a.vehicle ? `${a.vehicle.unit_number || a.vehicle.vehicle_uid} (${a.vehicle.vehicle_type})` : "—"}</td>
+                                                    <td className="py-2.5 pr-3 font-bold">{a.vehicle ? `${a.vehicle.unit_number || a.vehicle.vehicle_uid} (${a.vehicle.vehicle_type})` : "—"}</td>
                                                     <td className="py-2.5 pr-3 capitalize">{a.assignment_type}</td>
                                                     <td className="py-2.5 pr-3">{new Date(a.assigned_at).toLocaleDateString()}</td>
                                                     <td className="py-2.5 pr-3">{a.unassigned_at ? new Date(a.unassigned_at).toLocaleDateString() : <span className="text-emerald-600 font-bold">Present</span>}</td>
@@ -1028,45 +1044,202 @@ export default function DriverShow({
                     <div className="space-y-6 text-xs">
                         {isAdmin && (
                             <div className="bg-white border border-slate-200 rounded-3xl shadow-sm overflow-hidden">
-                                <div className="bg-dark-blue px-6 py-4 flex items-center justify-between">
+                                <div className="bg-dark-blue px-6 py-4 flex flex-wrap items-center justify-between gap-2">
                                     <div>
                                         <h3 className="text-sm font-bold text-white">Driver Portal Access &amp; Login Security</h3>
-                                        <p className="text-[11px] text-white/75">Create username, send invitation, reset password, issue temporary password (forced change on first login), or suspend login.</p>
+                                        <p className="text-[11px] text-white/75">
+                                            Dedicated Driver Account (completely separate from Admin accounts). Create username, send email invitation to driver, reset username/password, issue a temporary password (must be changed at first login), or suspend access.
+                                        </p>
                                     </div>
-                                    <span className={`px-3 py-1 rounded-full text-[10px] font-bold ${driver.user ? (driver.user.is_suspended ? "bg-rose-500 text-white" : "bg-emerald-500 text-white") : "bg-amber-400 text-slate-900"}`}>
-                                        {driver.user ? (driver.user.is_suspended ? "Login Suspended" : `Active (@${driver.user.username || driver.email})`) : "No Login Yet"}
+                                    <span className={`px-3 py-1 rounded-full text-[10px] font-bold ${driver.portal_account ? (driver.portal_account.is_suspended ? "bg-rose-500 text-white" : "bg-emerald-500 text-white") : "bg-amber-400 text-slate-900"}`}>
+                                        {driver.portal_account
+                                            ? driver.portal_account.is_suspended
+                                                ? "Login Suspended"
+                                                : `Active (@${driver.portal_account.username})`
+                                            : "No Driver Login Yet"}
                                     </span>
                                 </div>
-                                <div className="p-6 space-y-4">
+                                <div className="p-6 space-y-5">
+                                    {/* Dedicated Driver Portal URL strip */}
+                                    <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                                        <div>
+                                            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                                Dedicated Driver Portal Sign-In URL
+                                            </div>
+                                            <a href={driverLoginUrl} target="_blank" rel="noreferrer" className="text-xs font-bold text-dark-blue underline break-all">
+                                                {driverLoginUrl}
+                                            </a>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                navigator.clipboard?.writeText(driverLoginUrl);
+                                                setCopiedLoginUrl(true);
+                                                setTimeout(() => setCopiedLoginUrl(false), 2000);
+                                            }}
+                                            className="px-3.5 py-1.5 rounded-xl bg-dark-blue text-white font-bold text-[11px]"
+                                        >
+                                            {copiedLoginUrl ? "Copied!" : "Copy Login URL"}
+                                        </button>
+                                    </div>
+
+                                    {/* Flashed Newly Generated / Reset Credentials Card */}
+                                    {driverCredentials && (
+                                        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-300 space-y-2.5">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <div className="font-extrabold text-emerald-900 flex items-center gap-2">
+                                                    <span>Driver Portal Credentials Ready</span>
+                                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${driverCredentials.email_sent ? "bg-emerald-600 text-white" : "bg-amber-500 text-white"}`}>
+                                                        {driverCredentials.email_sent
+                                                            ? `Invitation Email Sent to ${driverCredentials.email}`
+                                                            : "Email Not Delivered — Share Manually"}
+                                                    </span>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        const text = [
+                                                            `WFT Driver Portal Login: ${driverCredentials.login_url}`,
+                                                            `Username: ${driverCredentials.username}`,
+                                                            `Email: ${driverCredentials.email}`,
+                                                            driverCredentials.password
+                                                                ? `${driverCredentials.must_change_password ? "Temporary Password" : "Password"}: ${driverCredentials.password}`
+                                                                : "",
+                                                        ]
+                                                            .filter(Boolean)
+                                                            .join("\n");
+                                                        navigator.clipboard?.writeText(text);
+                                                        setCopiedCreds(true);
+                                                        setTimeout(() => setCopiedCreds(false), 2000);
+                                                    }}
+                                                    className="px-3 py-1 rounded-lg bg-emerald-700 text-white font-bold text-[11px]"
+                                                >
+                                                    {copiedCreds ? "Copied!" : "Copy Credentials"}
+                                                </button>
+                                            </div>
+                                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs text-emerald-950">
+                                                <div className="bg-white/80 rounded-xl px-3 py-2 border border-emerald-200">
+                                                    <div className="text-[10px] uppercase text-slate-400 font-bold">Username</div>
+                                                    <div className="font-black text-dark-blue">{driverCredentials.username}</div>
+                                                </div>
+                                                <div className="bg-white/80 rounded-xl px-3 py-2 border border-emerald-200">
+                                                    <div className="text-[10px] uppercase text-slate-400 font-bold">Driver Email</div>
+                                                    <div className="font-bold">{driverCredentials.email}</div>
+                                                </div>
+                                                {driverCredentials.password && (
+                                                    <div className="bg-white/80 rounded-xl px-3 py-2 border border-emerald-200">
+                                                        <div className="text-[10px] uppercase text-slate-400 font-bold">
+                                                            {driverCredentials.must_change_password ? "Temporary Password (1st Login Change)" : "Password"}
+                                                        </div>
+                                                        <div className="font-black font-mono text-vivid-red">{driverCredentials.password}</div>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {(pageErrors.username || pageErrors.password) && (
+                                        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-vivid-red font-bold">
+                                            {pageErrors.username || pageErrors.password}
+                                        </div>
+                                    )}
+
                                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                                         <div>
-                                            <label className={LABEL_BASE}>Username</label>
-                                            <input value={portalForm.data.username} onChange={(e) => portalForm.setData("username", e.target.value)} placeholder="john.doe" className={INPUT_BASE} />
+                                            <label className={LABEL_BASE}>Driver Username</label>
+                                            <input
+                                                value={portalForm.data.username}
+                                                onChange={(e) => portalForm.setData("username", e.target.value)}
+                                                placeholder="john.doe"
+                                                className={INPUT_BASE}
+                                            />
+                                            <div className="text-[10px] text-slate-400 mt-1">
+                                                Invitation emails go to <strong>{driver.email}</strong>
+                                            </div>
                                         </div>
                                         <div>
-                                            <label className={LABEL_BASE}>New Password (Optional for Temp)</label>
-                                            <input type="text" value={portalForm.data.password} onChange={(e) => portalForm.setData("password", e.target.value)} placeholder="Min 8 chars or leave blank" className={INPUT_BASE} />
+                                            <label className={LABEL_BASE}>Password (Leave blank to auto-generate)</label>
+                                            <input
+                                                type="text"
+                                                value={portalForm.data.password}
+                                                onChange={(e) => portalForm.setData("password", e.target.value)}
+                                                placeholder="Min 8 chars or leave blank"
+                                                className={INPUT_BASE}
+                                            />
                                         </div>
-                                        <div className="text-slate-500 pt-5">
-                                            Last login: <strong>{driver.user?.last_login_at ? new Date(driver.user.last_login_at).toLocaleString() : "Never"}</strong>
+                                        <div className="space-y-1 text-slate-600 pt-1">
+                                            <div>
+                                                <span className="text-slate-400">Last Login:</span>{" "}
+                                                <strong>{driver.portal_account?.last_login_at ? new Date(driver.portal_account.last_login_at).toLocaleString() : "Never"}</strong>
+                                            </div>
+                                            <div>
+                                                <span className="text-slate-400">Last Invite Sent:</span>{" "}
+                                                <strong>{driver.portal_account?.invitation_sent_at ? new Date(driver.portal_account.invitation_sent_at).toLocaleString() : "Not sent yet"}</strong>
+                                            </div>
+                                            {driver.portal_account?.must_change_password && (
+                                                <span className="inline-block px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
+                                                    Must change password on next login
+                                                </span>
+                                            )}
                                         </div>
                                     </div>
 
                                     <div className="flex flex-wrap gap-2.5">
-                                        <button type="button" onClick={() => router.post(route("admin.drivers.portal-account", driver.id), { action: "create_or_update", username: portalForm.data.username, password: portalForm.data.password })} className="px-4 py-2 rounded-xl bg-dark-blue text-white font-bold">
-                                            {driver.user ? "Update Username / Password" : "Create Driver Login"}
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                router.post(route("admin.drivers.portal-account", driver.id), {
+                                                    action: "create_or_update",
+                                                    username: portalForm.data.username,
+                                                    password: portalForm.data.password,
+                                                })
+                                            }
+                                            className="px-4 py-2 rounded-xl bg-dark-blue hover:bg-dark-purple text-white font-bold transition"
+                                        >
+                                            {driver.portal_account ? "Reset Username / Password & Email" : "Create Username & Send Invitation"}
                                         </button>
-                                        <button type="button" onClick={() => router.post(route("admin.drivers.portal-account", driver.id), { action: "temp_password", username: portalForm.data.username, password: portalForm.data.password })} className="px-4 py-2 rounded-xl bg-amber-600 text-white font-bold">
-                                            Issue Temporary Password (Force Change)
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                router.post(route("admin.drivers.portal-account", driver.id), {
+                                                    action: "temp_password",
+                                                    username: portalForm.data.username,
+                                                    password: portalForm.data.password,
+                                                })
+                                            }
+                                            className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold transition"
+                                        >
+                                            Issue Temporary Password (Force 1st-Login Change)
                                         </button>
-                                        <button type="button" onClick={() => router.post(route("admin.drivers.portal-account", driver.id), { action: "resend_invite", username: portalForm.data.username })} className="px-4 py-2 rounded-xl border border-dark-blue text-dark-blue font-bold">
-                                            Resend Invitation
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                router.post(route("admin.drivers.portal-account", driver.id), {
+                                                    action: "resend_invite",
+                                                    username: portalForm.data.username,
+                                                })
+                                            }
+                                            className="px-4 py-2 rounded-xl border border-dark-blue text-dark-blue hover:bg-blue-50 font-bold transition"
+                                        >
+                                            Resend Invitation Email
                                         </button>
-                                        {driver.user && (
-                                            driver.user.is_suspended ? (
-                                                <button type="button" onClick={() => router.post(route("admin.drivers.portal-account", driver.id), { action: "reactivate" })} className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold">Reactivate Login</button>
+                                        {driver.portal_account && (
+                                            driver.portal_account.is_suspended ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => router.post(route("admin.drivers.portal-account", driver.id), { action: "reactivate" })}
+                                                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition"
+                                                >
+                                                    Reactivate Driver Login
+                                                </button>
                                             ) : (
-                                                <button type="button" onClick={() => router.post(route("admin.drivers.portal-account", driver.id), { action: "suspend" })} className="px-4 py-2 rounded-xl bg-vivid-red text-white font-bold">Deactivate / Suspend Login</button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => router.post(route("admin.drivers.portal-account", driver.id), { action: "suspend" })}
+                                                    className="px-4 py-2 rounded-xl bg-vivid-red hover:bg-red-700 text-white font-bold transition"
+                                                >
+                                                    Deactivate / Suspend Login
+                                                </button>
                                             )
                                         )}
                                     </div>
@@ -1106,7 +1279,7 @@ export default function DriverShow({
                                     ) : driver.messages.map((m: any) => (
                                         <div key={m.id} className={`p-3 rounded-2xl border ${m.sender_role === "driver" ? "bg-blue-50/60 border-blue-200" : "bg-slate-50 border-slate-200"}`}>
                                             <div className="flex justify-between font-bold text-slate-800">
-                                                <span>{m.sender?.name || m.sender_role} ({m.sender_role}) {m.subject ? `— ${m.subject}` : ""}</span>
+                                                <span>{m.sender_driver?.full_legal_name || m.sender?.name || m.sender_role} ({m.sender_role}) {m.subject ? `— ${m.subject}` : ""}</span>
                                                 <span className="text-[10px] text-slate-400">{new Date(m.created_at).toLocaleString()}</span>
                                             </div>
                                             <p className="text-slate-700 mt-1">{m.body}</p>
@@ -1184,7 +1357,7 @@ export default function DriverShow({
                                                 <th className="py-2">Details</th>
                                             </tr>
                                         </thead>
-                                        <tbody className="divide-y divide-slate-100">
+                                        <tbody className="divide-y divide-slate-100 text-slate-900">
                                             {auditLogs.map((a: any) => (
                                                 <tr key={a.id}>
                                                     <td className="py-2.5 pr-3 whitespace-nowrap text-slate-500">{new Date(a.created_at).toLocaleString()}</td>

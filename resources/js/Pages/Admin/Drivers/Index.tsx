@@ -232,10 +232,17 @@ export default function DriversIndex({
                                                 </span>
                                             </td>
                                             <td className="py-3.5 pr-4 whitespace-nowrap">
-                                                {d.user ? (
-                                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${d.user.is_suspended ? "bg-rose-50 text-vivid-red" : "bg-emerald-50 text-emerald-700"}`}>
-                                                        {d.user.is_suspended ? "Suspended" : `@${d.user.username || "active"}`}
-                                                    </span>
+                                                {d.portal_account ? (
+                                                    <div className="flex items-center gap-1">
+                                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${d.portal_account.is_suspended ? "bg-rose-50 text-vivid-red" : "bg-emerald-50 text-emerald-700"}`}>
+                                                            {d.portal_account.is_suspended ? "Suspended" : `@${d.portal_account.username}`}
+                                                        </span>
+                                                        {d.portal_account.must_change_password && !d.portal_account.is_suspended && (
+                                                            <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                                                                Temp Pwd
+                                                            </span>
+                                                        )}
+                                                    </div>
                                                 ) : (
                                                     <span className="text-slate-400">No Login</span>
                                                 )}

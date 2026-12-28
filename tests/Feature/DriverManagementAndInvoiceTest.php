@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Mail\DriverPortalInvitationMail;
 use App\Models\AuditLog;
 use App\Models\AuthActivityLog;
 use App\Models\Company;
@@ -9,6 +10,7 @@ use App\Models\CompanyServiceAgreement;
 use App\Models\Dispatcher;
 use App\Models\DispatcherPaymentAgreement;
 use App\Models\Driver;
+use App\Models\DriverAccount;
 use App\Models\DriverExpense;
 use App\Models\DriverPaymentSetup;
 use App\Models\Invoice;
@@ -16,6 +18,7 @@ use App\Models\Load;
 use App\Models\User;
 use App\Models\Vehicle;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class DriverManagementAndInvoiceTest extends TestCase
@@ -307,7 +310,9 @@ class DriverManagementAndInvoiceTest extends TestCase
 
     public function test_driver_portal_temp_password_isolation_gps_expenses_overlap_and_archive(): void
     {
+        Mail::fake();
         $admin = $this->createAdmin();
+        $initialUserCount = User::count();
 
         $driver = Driver::create([
             'full_legal_name' => 'Jordan Portal',
@@ -342,36 +347,74 @@ class DriverManagementAndInvoiceTest extends TestCase
             'status' => 'Assigned',
         ])->assertSessionHasErrors('pickup_at');
 
-        // 2. Admin issues temporary password -> must change on first login!
+        // 2. Admin issues temporary password -> creates dedicated DriverAccount (NEVER touches Admin `users`) & emails Driver!
         $this->actingAs($admin)->post(route('admin.drivers.portal-account', $driver), [
             'action' => 'temp_password',
             'username' => 'jordan.drv',
             'password' => 'TempPass99!',
         ])->assertRedirect();
 
-        $driver->refresh();
-        $driverUser = User::findOrFail($driver->user_id);
-        $this->assertTrue($driverUser->must_change_password);
+        $this->assertEquals($initialUserCount, User::count(), 'Driver portal login must NOT create or modify Admin users table');
+        $driverAccount = DriverAccount::where('driver_id', $driver->id)->firstOrFail();
+        $this->assertEquals('jordan.drv', $driverAccount->username);
+        $this->assertEquals('jordan@driver.com', $driverAccount->email);
+        $this->assertTrue($driverAccount->must_change_password);
+        $this->assertNotNull($driverAccount->invitation_sent_at);
+
+        Mail::assertSent(DriverPortalInvitationMail::class, function (DriverPortalInvitationMail $mail) {
+            return $mail->hasTo('jordan@driver.com')
+                && $mail->account->username === 'jordan.drv'
+                && $mail->loginUrl === route('driver.login')
+                && $mail->plainPassword === 'TempPass99!'
+                && $mail->mustChangePassword === true;
+        });
+
+        // Resend invitation sends a fresh temporary password email to the driver
+        $resentPassword = null;
+        $this->actingAs($admin)->post(route('admin.drivers.portal-account', $driver), [
+            'action' => 'resend_invite',
+            'username' => 'jordan.drv',
+        ])->assertRedirect();
+        Mail::assertSent(DriverPortalInvitationMail::class, 2);
+        Mail::assertSent(DriverPortalInvitationMail::class, function (DriverPortalInvitationMail $mail) use (&$resentPassword) {
+            if ($mail->actionLabel === 'Driver Portal Invitation (Resent)' && ! empty($mail->plainPassword)) {
+                $resentPassword = $mail->plainPassword;
+
+                return true;
+            }
+
+            return false;
+        });
+        $this->assertNotEmpty($resentPassword);
+
+        // Log out Admin session so we test pure Driver session isolation
         $this->post('/logout');
 
-        // Login via USERNAME
-        $this->post('/login', [
-            'email' => 'jordan.drv',
-            'password' => 'TempPass99!',
-        ])->assertRedirect(route('password.force-change.show'));
+        // Driver signs in at dedicated /driver/login via USERNAME using the emailed temporary password
+        $this->post(route('driver.login.store'), [
+            'login' => 'jordan.drv',
+            'password' => $resentPassword,
+        ])->assertRedirect(route('driver.password.force-change.show'));
 
-        // Driver completes forced password change
-        $this->post(route('password.force-change.update'), [
+        // Accessing /driver/portal before changing temp password redirects back to force-change page
+        $this->get(route('driver.portal.index'))
+            ->assertRedirect(route('driver.password.force-change.show'));
+
+        // Driver completes forced first-login password change
+        $this->post(route('driver.password.force-change.update'), [
             'password' => 'NewDriverPass123!',
             'password_confirmation' => 'NewDriverPass123!',
         ])->assertRedirect(route('driver.portal.index'));
 
-        $this->assertFalse($driverUser->fresh()->must_change_password);
+        $this->assertFalse($driverAccount->fresh()->must_change_password);
 
-        // Driver CANNOT access Admin Drivers page (strict role isolation)
-        $this->get(route('admin.drivers.index'))->assertRedirect(route('driver.portal.index'));
+        // Driver can access their own Driver Portal
+        $this->get(route('driver.portal.index'))->assertOk();
 
-        // Driver logs GPS-tagged expense
+        // Driver CANNOT access Admin Drivers page (strict isolation between `driver` guard and `web` Admin guard)
+        $this->get(route('admin.drivers.index'))->assertRedirect(route('login'));
+
+        // Driver logs GPS-tagged expense with pickup & drop-off destination
         $this->post(route('driver.portal.expenses.store'), [
             'category' => 'gas_fuel',
             'expense_date' => '2026-10-16',
@@ -384,24 +427,38 @@ class DriverManagementAndInvoiceTest extends TestCase
 
         $this->assertEquals(1, DriverExpense::where('driver_id', $driver->id)->where('gps_latitude', 33.7490)->count());
 
-        // 3. Admin archives driver -> login automatically suspended & blocked; then restores!
-        $this->post('/logout');
+        // Driver updates own username via Driver Portal
+        $this->post(route('driver.portal.credentials'), [
+            'username' => 'jordan.updated',
+        ])->assertRedirect();
+        $this->assertEquals('jordan.updated', $driverAccount->fresh()->username);
+
+        // Driver sends message to WFT inbox
+        $this->post(route('driver.portal.messages.store'), [
+            'subject' => 'Load Question',
+            'body' => 'Arrived at Orlando dock.',
+        ])->assertRedirect();
+
+        // 3. Driver logs out; Admin archives driver -> driver login automatically suspended & blocked; then restores!
+        $this->post(route('driver.logout'))->assertRedirect(route('driver.login'));
+
         $this->actingAs($admin)->patch(route('admin.drivers.status', $driver), [
             'action' => 'archive',
         ])->assertRedirect();
         $this->assertNotNull($driver->fresh()->archived_at);
+        $this->assertTrue($driverAccount->fresh()->is_suspended);
 
         $this->post('/logout');
-        $this->post('/login', [
-            'email' => 'jordan.drv',
+        $this->post(route('driver.login.store'), [
+            'login' => 'jordan.updated',
             'password' => 'NewDriverPass123!',
-        ])->assertSessionHasErrors('email');
+        ])->assertSessionHasErrors('login');
 
         $this->actingAs($admin)->patch(route('admin.drivers.status', $driver), [
             'action' => 'restore',
         ])->assertRedirect();
         $this->assertNull($driver->fresh()->archived_at);
         $this->assertTrue(AuditLog::where('auditable_type', 'driver')->where('auditable_id', $driver->id)->count() >= 3);
-        $this->assertTrue(AuthActivityLog::where('user_id', $driverUser->id)->count() >= 3);
+        $this->assertTrue(AuthActivityLog::where('driver_account_id', $driverAccount->id)->count() >= 4);
     }
 }
