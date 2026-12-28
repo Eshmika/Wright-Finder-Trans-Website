@@ -89,8 +89,8 @@ class InvoiceController extends Controller
             "Generated {$invoice->invoice_number} ({$invoice->operating_arrangement}) — Gross: \${$invoice->gross_income}, Driver Net: \${$invoice->final_driver_settlement}",
         );
 
-        PortalNotification::notifyUser(
-            $driver->user_id,
+        PortalNotification::notifyDriver(
+            $driver->id,
             "New Settlement Invoice {$invoice->invoice_number}",
             "Your pay period statement ({$invoice->period_start_date->format('m/d/Y')} – {$invoice->period_end_date->format('m/d/Y')}) is ready. Final settlement: \${$invoice->final_driver_settlement}.",
             'payment',
@@ -140,7 +140,7 @@ class InvoiceController extends Controller
 
         AuditLog::record('driver', $invoice->driver_id, 'Invoice Payment Updated', "{$invoice->invoice_number} marked {$invoice->payment_status}");
         if ($validated['payment_status'] === 'Paid') {
-            PortalNotification::notifyUser($invoice->driver?->user_id, "Invoice {$invoice->invoice_number} Paid", "Payment of \${$invoice->final_driver_settlement} marked Paid ({$invoice->payment_method}).", 'payment');
+            PortalNotification::notifyDriver($invoice->driver_id, "Invoice {$invoice->invoice_number} Paid", "Payment of \${$invoice->final_driver_settlement} marked Paid ({$invoice->payment_method}).", 'payment');
         }
 
         return back()->with('success', "Invoice {$invoice->invoice_number} status updated to {$invoice->payment_status}.");

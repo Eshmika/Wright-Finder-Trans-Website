@@ -116,6 +116,16 @@ class Driver extends Model
         return $this->belongsTo(User::class);
     }
 
+    public function portalAccount(): HasOne
+    {
+        return $this->hasOne(DriverAccount::class);
+    }
+
+    public function notifications(): HasMany
+    {
+        return $this->hasMany(PortalNotification::class)->latest();
+    }
+
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);

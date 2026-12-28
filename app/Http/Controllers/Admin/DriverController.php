@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Mail\DocumentUploadRequestMail;
+use App\Mail\DriverPortalInvitationMail;
 use App\Models\AuditLog;
 use App\Models\AuthActivityLog;
 use App\Models\Company;
@@ -11,6 +12,7 @@ use App\Models\CompanyDocument;
 use App\Models\Dispatcher;
 use App\Models\DocumentUploadLink;
 use App\Models\Driver;
+use App\Models\DriverAccount;
 use App\Models\DriverAvailabilityLog;
 use App\Models\DriverDocument;
 use App\Models\DriverExpense;
@@ -54,7 +56,7 @@ class DriverController extends Controller
             'company:id,company_uid,legal_name,is_wft_company',
             'currentVehicle:id,vehicle_uid,unit_number,vehicle_type,year,make,model',
             'activePaymentSetup',
-            'user:id,username,email,is_suspended,must_change_password,last_login_at',
+            'portalAccount:id,driver_id,username,email,is_suspended,must_change_password,invitation_sent_at,last_login_at',
         ])
             ->withCount(['loads', 'invoices', 'documents'])
             ->latest()
@@ -82,7 +84,7 @@ class DriverController extends Controller
     public function show(Request $request, Driver $driver): Response
     {
         $driver->load([
-            'user:id,name,username,email,role,is_suspended,suspended_at,must_change_password,last_login_at,last_login_ip',
+            'portalAccount:id,driver_id,username,email,is_suspended,suspended_at,must_change_password,invitation_sent_at,last_login_at,last_login_ip',
             'company:id,company_uid,legal_name,usdot_number,mc_number,is_wft_company',
             'ownerCompany:id,company_uid,legal_name,usdot_number',
             'currentVehicle.trailers',
@@ -97,6 +99,7 @@ class DriverController extends Controller
             'expenses.vehicle:id,vehicle_uid,unit_number',
             'invoices',
             'messages.sender:id,name,role',
+            'messages.senderDriver:id,full_legal_name',
         ]);
 
         $availableVehicles = Vehicle::with('trailers:id,vehicle_id,trailer_uid,trailer_reference_id')
@@ -122,9 +125,9 @@ class DriverController extends Controller
             ->take(50)
             ->get();
 
-        $authLogs = $driver->user_id
+        $authLogs = $driver->portalAccount
             ? AuthActivityLog::with('performer:id,name')
-                ->where('user_id', $driver->user_id)
+                ->where('driver_account_id', $driver->portalAccount->id)
                 ->latest()
                 ->take(30)
                 ->get()
@@ -151,9 +154,11 @@ class DriverController extends Controller
             'defaultPayPeriod' => $this->invoiceService->defaultWeeklyPeriod(),
             'auditLogs' => $auditLogs,
             'authLogs' => $authLogs,
+            'driverLoginUrl' => route('driver.login'),
             'isAdmin' => $request->user()?->isAdmin() ?? false,
             'flashSuccess' => session('success'),
             'generatedUploadLink' => session('generatedUploadLink'),
+            'driverCredentials' => session('driverCredentials'),
         ]);
     }
 
@@ -185,9 +190,8 @@ class DriverController extends Controller
         $old = $driver->only(array_keys($validated));
         $driver->update($validated);
 
-        if ($driver->user) {
-            $driver->user->update([
-                'name' => $validated['full_legal_name'],
+        if ($driver->portalAccount) {
+            $driver->portalAccount->update([
                 'email' => strtolower(trim($validated['email'])),
             ]);
         }
@@ -259,9 +263,9 @@ class DriverController extends Controller
                 'availability_status' => 'Unavailable',
                 'archived_at' => now(),
             ]);
-            if ($driver->user) {
-                $driver->user->update(['is_suspended' => true, 'suspended_at' => now()]);
-                AuthActivityLog::logEvent($driver->user_id, $driver->user->username ?: $driver->user->email, 'account_suspended', 'Driver profile archived by Admin');
+            if ($driver->portalAccount) {
+                $driver->portalAccount->update(['is_suspended' => true, 'suspended_at' => now()]);
+                AuthActivityLog::logEvent(null, $driver->portalAccount->username, 'account_suspended', 'Driver profile archived by Admin', null, $driver->portalAccount->id);
             }
             AuditLog::record('driver', $driver->id, 'Profile Archived', "Status {$prev} → Archived. All history retained.");
 
@@ -274,9 +278,9 @@ class DriverController extends Controller
                 'availability_status' => 'Available',
                 'archived_at' => null,
             ]);
-            if ($driver->user) {
-                $driver->user->update(['is_suspended' => false, 'suspended_at' => null]);
-                AuthActivityLog::logEvent($driver->user_id, $driver->user->username ?: $driver->user->email, 'account_reactivated', 'Driver profile restored by Admin');
+            if ($driver->portalAccount) {
+                $driver->portalAccount->update(['is_suspended' => false, 'suspended_at' => null]);
+                AuthActivityLog::logEvent(null, $driver->portalAccount->username, 'account_reactivated', 'Driver profile restored by Admin', null, $driver->portalAccount->id);
             }
             AuditLog::record('driver', $driver->id, 'Profile Restored', 'Archived profile restored to Active.');
 
@@ -289,9 +293,9 @@ class DriverController extends Controller
             'archived_at' => $newStatus === 'Archived' ? now() : null,
         ]);
 
-        if ($newStatus === 'Suspended' && $driver->user) {
-            $driver->user->update(['is_suspended' => true, 'suspended_at' => now()]);
-            AuthActivityLog::logEvent($driver->user_id, $driver->user->username ?: $driver->user->email, 'account_suspended', $validated['reason'] ?: 'Driver suspended');
+        if ($newStatus === 'Suspended' && $driver->portalAccount) {
+            $driver->portalAccount->update(['is_suspended' => true, 'suspended_at' => now()]);
+            AuthActivityLog::logEvent(null, $driver->portalAccount->username, 'account_suspended', $validated['reason'] ?: 'Driver suspended', null, $driver->portalAccount->id);
         }
 
         AuditLog::record('driver', $driver->id, 'Status Updated', "{$prev} → {$newStatus}".($validated['reason'] ? " ({$validated['reason']})" : ''));
@@ -303,8 +307,8 @@ class DriverController extends Controller
     {
         abort_unless($request->user()?->isAdmin(), 403, 'Only Admin can delete a driver profile.');
 
-        if ($driver->user) {
-            $driver->user->update(['is_suspended' => true, 'suspended_at' => now()]);
+        if ($driver->portalAccount) {
+            $driver->portalAccount->update(['is_suspended' => true, 'suspended_at' => now()]);
         }
 
         AuditLog::record('driver', $driver->id, 'Profile Deleted', "Driver {$driver->full_legal_name} ({$driver->driver_uid}) soft-deleted by Admin.");
@@ -314,7 +318,8 @@ class DriverController extends Controller
     }
 
     /**
-     * Driver Portal Login Management: create username/invite, resend invite, reset username/password,
+     * Dedicated Driver Portal Account Management (`driver_accounts` table — completely separate from Admin `users`).
+     * Admin can create username & email invitation to driver, resend invitation, reset username/password,
      * issue temporary password (forced change on first login), or suspend/reactivate login.
      */
     public function managePortalAccount(Request $request, Driver $driver): RedirectResponse
@@ -325,107 +330,131 @@ class DriverController extends Controller
             'action' => ['required', Rule::in(['create_or_update', 'temp_password', 'resend_invite', 'suspend', 'reactivate'])],
             'username' => ['nullable', 'string', 'max:80', 'regex:/^[A-Za-z0-9._-]+$/'],
             'password' => ['nullable', 'string', 'min:8', 'max:100'],
+            'send_email' => ['nullable', 'boolean'],
         ]);
 
         $email = strtolower(trim($driver->email));
-        $user = $driver->user;
+        $account = $driver->portalAccount;
 
-        // Validate unique username if provided
+        // Validate unique username strictly within `driver_accounts`
         if (! empty($validated['username'])) {
-            $dup = User::where('username', $validated['username'])
-                ->when($user, fn ($q) => $q->where('id', '!=', $user->id))
+            $dup = DriverAccount::where('username', $validated['username'])
+                ->when($account, fn ($q) => $q->where('id', '!=', $account->id))
                 ->exists();
             if ($dup) {
-                return back()->withErrors(['username' => 'This username is already taken.']);
+                return back()->withErrors(['username' => 'This driver username is already taken.']);
             }
         }
 
         if ($validated['action'] === 'suspend') {
-            if (! $user) {
-                return back()->withErrors(['account' => 'Driver does not have a portal login yet.']);
+            if (! $account) {
+                return back()->withErrors(['account' => 'Driver does not have a portal account yet.']);
             }
-            $user->update(['is_suspended' => true, 'suspended_at' => now()]);
-            AuthActivityLog::logEvent($user->id, $user->username ?: $user->email, 'account_suspended', 'Portal access suspended by Admin');
-            AuditLog::record('driver', $driver->id, 'Login Suspended', 'Driver portal login suspended by Admin.');
+            $account->update(['is_suspended' => true, 'suspended_at' => now()]);
+            AuthActivityLog::logEvent(null, $account->username, 'account_suspended', 'Driver portal access suspended by Admin', null, $account->id);
+            AuditLog::record('driver', $driver->id, 'Driver Login Suspended', 'Dedicated driver portal login suspended by Admin.');
 
             return back()->with('success', 'Driver portal login deactivated/suspended.');
         }
 
         if ($validated['action'] === 'reactivate') {
-            if (! $user) {
-                return back()->withErrors(['account' => 'Driver does not have a portal login yet.']);
+            if (! $account) {
+                return back()->withErrors(['account' => 'Driver does not have a portal account yet.']);
             }
-            $user->update(['is_suspended' => false, 'suspended_at' => null]);
-            AuthActivityLog::logEvent($user->id, $user->username ?: $user->email, 'account_reactivated', 'Portal access reactivated by Admin');
-            AuditLog::record('driver', $driver->id, 'Login Reactivated', 'Driver portal login reactivated by Admin.');
+            $account->update(['is_suspended' => false, 'suspended_at' => null]);
+            AuthActivityLog::logEvent(null, $account->username, 'account_reactivated', 'Driver portal access reactivated by Admin', null, $account->id);
+            AuditLog::record('driver', $driver->id, 'Driver Login Reactivated', 'Dedicated driver portal login reactivated by Admin.');
 
             return back()->with('success', 'Driver portal login reactivated.');
         }
 
-        // Create account if not yet created
-        $defaultUsername = $validated['username'] ?: ($user?->username ?: Str::slug($driver->full_legal_name, '.').'.'.strtolower(Str::substr($driver->driver_uid, -4)));
-        $isTemp = $validated['action'] === 'temp_password' || $validated['action'] === 'resend_invite';
-        $rawPassword = ! empty($validated['password'])
-            ? $validated['password']
-            : Str::password(10, true, true, false, false);
+        $isNewAccount = ! $account;
+        $defaultUsername = $validated['username'] ?: ($account?->username ?: Str::slug($driver->full_legal_name, '.').'.'.strtolower(Str::substr($driver->driver_uid, -4)));
+        $isTemp = $validated['action'] === 'temp_password'
+            || $validated['action'] === 'resend_invite'
+            || ($isNewAccount && empty($validated['password']));
 
-        if (! $user) {
-            $existing = User::where('email', $email)->first();
-            if ($existing) {
-                $user = $existing;
-                if (! $user->isAdmin()) {
-                    $user->update([
-                        'username' => $defaultUsername,
-                        'password' => $rawPassword,
-                        'role' => 'driver',
-                        'must_change_password' => $isTemp,
-                        'is_suspended' => false,
-                        'email_verified_at' => now(),
-                    ]);
-                }
-            } else {
-                $user = User::create([
-                    'name' => $driver->full_legal_name,
-                    'username' => $defaultUsername,
-                    'email' => $email,
-                    'password' => $rawPassword,
-                    'role' => 'driver',
-                    'must_change_password' => $isTemp,
-                    'is_suspended' => false,
-                    'email_verified_at' => now(),
-                ]);
-            }
-            $driver->update(['user_id' => $user->id]);
-        } else {
-            $updates = [
+        $plainPasswordToShare = null;
+        if ($isNewAccount || $isTemp || ! empty($validated['password'])) {
+            $plainPasswordToShare = ! empty($validated['password'])
+                ? $validated['password']
+                : Str::password(10, true, true, false, false);
+        }
+
+        if ($isNewAccount) {
+            $account = DriverAccount::create([
+                'driver_id' => $driver->id,
+                'username' => $defaultUsername,
                 'email' => $email,
-                'email_verified_at' => $user->email_verified_at ?? now(),
-            ];
+                'password' => $plainPasswordToShare,
+                'must_change_password' => $isTemp,
+                'is_suspended' => false,
+                'invitation_sent_at' => now(),
+            ]);
+        } else {
+            $updates = ['email' => $email];
             if (! empty($validated['username'])) {
                 $updates['username'] = $validated['username'];
             }
-            if ($isTemp || ! empty($validated['password'])) {
-                $updates['password'] = $rawPassword;
+            if ($plainPasswordToShare !== null) {
+                $updates['password'] = $plainPasswordToShare;
                 $updates['must_change_password'] = $isTemp;
             }
-            $user->update($updates);
+            if (in_array($validated['action'], ['resend_invite', 'temp_password'], true)) {
+                $updates['invitation_sent_at'] = now();
+            }
+            $account->update($updates);
         }
 
         $eventType = match ($validated['action']) {
             'temp_password' => 'temp_password_issued',
             'resend_invite' => 'invitation_sent',
-            default => ! empty($validated['password']) ? 'password_reset' : 'username_updated',
+            default => $isNewAccount ? 'invitation_sent' : ($plainPasswordToShare ? 'password_reset' : 'username_updated'),
         };
 
-        AuthActivityLog::logEvent($user->id, $user->username ?: $user->email, $eventType, "Action: {$validated['action']}");
-        AuditLog::record('driver', $driver->id, 'Portal Access Updated', "Username: {$user->username} | Action: {$validated['action']}");
-        PortalNotification::notifyUser($user->id, 'Portal Access Updated', 'Your Wright Finder Trans driver portal credentials were updated by Admin.', 'info');
+        $actionLabel = match ($validated['action']) {
+            'temp_password' => 'Temporary Password Issued',
+            'resend_invite' => 'Driver Portal Invitation (Resent)',
+            default => $isNewAccount ? 'Driver Portal Invitation' : 'Driver Portal Credentials Updated',
+        };
 
-        $msg = $isTemp
-            ? "Temporary password issued for {$user->username} ({$email}): {$rawPassword} — Driver MUST change password on first login at /login."
-            : "Portal credentials updated for {$user->username} ({$email}).".(! empty($validated['password']) ? " New password: {$rawPassword}" : '');
+        // Email invitation / credentials directly to Driver's email address!
+        $loginUrl = route('driver.login');
+        $emailSent = false;
+        if ($request->boolean('send_email', true)) {
+            try {
+                Mail::to($email)->send(new DriverPortalInvitationMail(
+                    driver: $driver,
+                    account: $account,
+                    loginUrl: $loginUrl,
+                    plainPassword: $plainPasswordToShare,
+                    mustChangePassword: (bool) $account->must_change_password,
+                    actionLabel: $actionLabel,
+                ));
+                $emailSent = true;
+            } catch (\Throwable) {
+                $emailSent = false;
+            }
+        }
 
-        return back()->with('success', $msg);
+        AuthActivityLog::logEvent(null, $account->username, $eventType, "{$actionLabel} (Email to {$email})", null, $account->id);
+        AuditLog::record('driver', $driver->id, $actionLabel, "Driver Username: {$account->username} | Email: {$email}");
+        PortalNotification::notifyDriver($driver->id, $actionLabel, 'Your Wright Finder Trans Driver Portal credentials were updated by Admin.', 'info');
+
+        $msg = $emailSent
+            ? "{$actionLabel} emailed to {$email} (Username: {$account->username})."
+            : "{$actionLabel} saved for {$account->username} ({$email}). Share the credentials below with the driver.";
+
+        return back()
+            ->with('success', $msg)
+            ->with('driverCredentials', [
+                'username' => $account->username,
+                'email' => $email,
+                'password' => $plainPasswordToShare,
+                'must_change_password' => (bool) $account->must_change_password,
+                'login_url' => $loginUrl,
+                'email_sent' => $emailSent,
+            ]);
     }
 
     public function linkCompany(Request $request, Driver $driver): RedirectResponse
@@ -515,7 +544,7 @@ class DriverController extends Controller
             }
 
             AuditLog::record('driver', $driver->id, 'Vehicle Changed', "{$prevVehicleUid} → {$vehicle->vehicle_uid} ({$validated['assignment_type']}): {$validated['reason']}");
-            PortalNotification::notifyUser($driver->user_id, 'Vehicle Assigned', "You have been assigned to {$vehicle->year} {$vehicle->make} {$vehicle->model} ({$vehicle->vehicle_uid}).", 'info');
+            PortalNotification::notifyDriver($driver->id, 'Vehicle Assigned', "You have been assigned to {$vehicle->year} {$vehicle->make} {$vehicle->model} ({$vehicle->vehicle_uid}).", 'info');
         });
 
         return back()->with('success', "Driver assigned to {$vehicle->vehicle_type} ({$vehicle->vehicle_uid}).");
@@ -600,7 +629,7 @@ class DriverController extends Controller
 
         $rateDiff = $prevRate !== null ? "{$prevRate} → {$newRate} ({$changeType})" : "Set to {$newRate}";
         AuditLog::record('driver', $driver->id, 'Payment Rate Updated', "{$rateDiff} effective {$effDate}. Completed settlements unchanged.");
-        PortalNotification::notifyUser($driver->user_id, 'Payment Rate Updated', "Your payment agreement was updated ({$rateDiff}) effective {$effDate}.", 'payment');
+        PortalNotification::notifyDriver($driver->id, 'Payment Rate Updated', "Your payment agreement was updated ({$rateDiff}) effective {$effDate}.", 'payment');
 
         return back()->with('success', 'Effective-dated driver payment setup saved. Previous rate history and completed settlements preserved.');
     }
@@ -653,7 +682,7 @@ class DriverController extends Controller
         }
 
         AuditLog::record('driver', $driver->id, 'Load Recorded', "{$load->load_uid}: {$load->pickup_location} → {$load->dropoff_location} (\${$load->load_price}, {$load->status})");
-        PortalNotification::notifyUser($driver->user_id, "New Load {$load->load_uid}", "Pickup: {$load->pickup_location} → Drop-off: {$load->dropoff_location} (\${$load->load_price}).", 'load');
+        PortalNotification::notifyDriver($driver->id, "New Load {$load->load_uid}", "Pickup: {$load->pickup_location} → Drop-off: {$load->dropoff_location} (\${$load->load_price}).", 'load');
 
         return back()->with('success', "Load {$load->load_uid} recorded successfully.");
     }
@@ -744,7 +773,7 @@ class DriverController extends Controller
             'body' => $validated['body'],
         ]);
 
-        PortalNotification::notifyUser($driver->user_id, 'New Message from WFT Office', Str::limit($validated['body'], 120), 'message');
+        PortalNotification::notifyDriver($driver->id, 'New Message from WFT Office', Str::limit($validated['body'], 120), 'message');
 
         return back()->with('success', 'Message sent to driver inbox.');
     }

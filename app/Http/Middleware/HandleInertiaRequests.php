@@ -2,8 +2,10 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\DriverAccount;
 use App\Models\PortalNotification;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -17,7 +19,9 @@ class HandleInertiaRequests extends Middleware
 
     public function share(Request $request): array
     {
-        $user = $request->user();
+        $user = Auth::guard('web')->user();
+        /** @var DriverAccount|null $driverAccount */
+        $driverAccount = Auth::guard('driver')->user();
 
         return [
             ...parent::share($request),
@@ -37,11 +41,19 @@ class HandleInertiaRequests extends Middleware
                         ->whereNull('read_at')
                         ->count(),
                 ] : null,
+                'driver' => $driverAccount ? [
+                    'id' => $driverAccount->id,
+                    'driver_id' => $driverAccount->driver_id,
+                    'username' => $driverAccount->username,
+                    'email' => $driverAccount->email,
+                    'must_change_password' => (bool) $driverAccount->must_change_password,
+                ] : null,
             ],
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
                 'generatedUploadLink' => fn () => $request->session()->get('generatedUploadLink'),
+                'driverCredentials' => fn () => $request->session()->get('driverCredentials'),
             ],
         ];
     }

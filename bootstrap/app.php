@@ -20,6 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'role' => \App\Http\Middleware\EnsureRole::class,
+            'driver.auth' => \App\Http\Middleware\EnsureDriverAuthenticated::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
