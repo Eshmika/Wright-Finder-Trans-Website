@@ -246,6 +246,11 @@ class RegistrationSystemTest extends TestCase
         $submission = RegistrationSubmission::where('company_id', $company->id)->firstOrFail();
         $this->assertEquals('trucking_business', $submission->registration_type);
         $this->assertEquals('Pending Documents', $submission->status);
+
+        // Admin requests missing information with only message (no recipient_email) -> must succeed & generate upload link
+        $this->actingAs($admin)->post(route('admin.registration.reviews.request-info', $submission), [
+            'message' => 'Please upload your W-9 and MC Authority.',
+        ])->assertRedirect()->assertSessionHas('generatedUploadLink');
     }
 
     public function test_wft_vehicle_only_and_wft_vehicle_plus_driver_workflows(): void

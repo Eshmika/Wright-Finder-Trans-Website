@@ -164,7 +164,7 @@ class RegistrationReviewController extends Controller
         ]);
 
         $userId = $request->user()->id;
-        $note = $validated['message'] ?: 'Missing documents or additional information requested by Admin.';
+        $note = ($validated['message'] ?? null) ?: 'Missing documents or additional information requested by Admin.';
 
         $submission->update([
             'status' => 'Pending Documents',
@@ -180,7 +180,7 @@ class RegistrationReviewController extends Controller
         if ($submission->company && ! $submission->company->is_wft_company) {
             $company = $submission->company;
             $company->update(['registration_status' => 'Pending Documents']);
-            $recipient = $validated['recipient_email'] ?: $company->email;
+            $recipient = ($validated['recipient_email'] ?? null) ?: $company->email;
 
             $link = DocumentUploadLink::create([
                 'target_type' => 'company',
@@ -192,22 +192,24 @@ class RegistrationReviewController extends Controller
             ]);
             $generatedLinkUrl = route('public.document-upload.show', ['token' => $link->token]);
 
-            try {
-                Mail::to($recipient)->send(new DocumentUploadRequestMail(
-                    uploadLink: $link,
-                    recipientName: $company->owner_full_name,
-                    profileName: $company->legal_name,
-                    profileUid: $company->company_uid,
-                    uploadUrl: $generatedLinkUrl,
-                    requestedDocumentLabels: DocumentUploadRequestMail::resolveLabels('company', $link->requested_documents ?? []),
-                ));
-            } catch (\Throwable) {
-                // Link is still generated and shown to admin
+            if ($recipient) {
+                try {
+                    Mail::to($recipient)->send(new DocumentUploadRequestMail(
+                        uploadLink: $link,
+                        recipientName: $company->owner_full_name,
+                        profileName: $company->legal_name,
+                        profileUid: $company->company_uid,
+                        uploadUrl: $generatedLinkUrl,
+                        requestedDocumentLabels: DocumentUploadRequestMail::resolveLabels('company', $link->requested_documents ?? []),
+                    ));
+                } catch (\Throwable) {
+                    // Link is still generated and shown to admin
+                }
             }
         } elseif ($submission->driver) {
             $driver = $submission->driver;
             $driver->update(['registration_status' => 'Pending Documents']);
-            $recipient = $validated['recipient_email'] ?: $driver->email;
+            $recipient = ($validated['recipient_email'] ?? null) ?: $driver->email;
 
             $link = DocumentUploadLink::create([
                 'target_type' => 'driver',
@@ -219,17 +221,19 @@ class RegistrationReviewController extends Controller
             ]);
             $generatedLinkUrl = route('public.document-upload.show', ['token' => $link->token]);
 
-            try {
-                Mail::to($recipient)->send(new DocumentUploadRequestMail(
-                    uploadLink: $link,
-                    recipientName: $driver->full_legal_name,
-                    profileName: $driver->full_legal_name,
-                    profileUid: $driver->driver_uid,
-                    uploadUrl: $generatedLinkUrl,
-                    requestedDocumentLabels: DocumentUploadRequestMail::resolveLabels('driver', $link->requested_documents ?? []),
-                ));
-            } catch (\Throwable) {
-                // Safe fallback
+            if ($recipient) {
+                try {
+                    Mail::to($recipient)->send(new DocumentUploadRequestMail(
+                        uploadLink: $link,
+                        recipientName: $driver->full_legal_name,
+                        profileName: $driver->full_legal_name,
+                        profileUid: $driver->driver_uid,
+                        uploadUrl: $generatedLinkUrl,
+                        requestedDocumentLabels: DocumentUploadRequestMail::resolveLabels('driver', $link->requested_documents ?? []),
+                    ));
+                } catch (\Throwable) {
+                    // Safe fallback
+                }
             }
         }
 
