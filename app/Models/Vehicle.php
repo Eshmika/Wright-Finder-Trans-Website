@@ -63,8 +63,7 @@ class Vehicle extends Model
     {
         static::creating(function (Vehicle $vehicle) {
             if (empty($vehicle->vehicle_uid)) {
-                $lastId = (int) self::max('id') + 1;
-                $vehicle->vehicle_uid = 'WFT-VH-'.str_pad((string) $lastId, 5, '0', STR_PAD_LEFT);
+                $vehicle->vehicle_uid = self::generateUid();
             }
             if ($vehicle->vehicle_type === 'Semi Truck') {
                 $vehicle->requires_cdl = true;
@@ -77,6 +76,15 @@ class Vehicle extends Model
                 $vehicle->ownership_scope = 'customer_owned';
             }
         });
+    }
+
+    public static function generateUid(): string
+    {
+        do {
+            $uid = 'Reg-'.random_int(1000, 9999);
+        } while (self::where('vehicle_uid', $uid)->exists());
+
+        return $uid;
     }
 
     public function supportsTrailer(): bool

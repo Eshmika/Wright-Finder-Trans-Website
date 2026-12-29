@@ -226,7 +226,7 @@ export default function VehicleFormCard({
                                 : ""}
                         </div>
                         <div className="text-[10px] text-slate-300">
-                            Unique Vehicle ID (WFT-VH-XXXXX) auto-assigned on
+                            Unique Vehicle ID (Reg-XXXX) auto-assigned on
                             save
                         </div>
                     </div>

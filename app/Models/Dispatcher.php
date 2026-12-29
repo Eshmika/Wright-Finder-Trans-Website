@@ -99,13 +99,21 @@ class Dispatcher extends Model
     {
         static::creating(function (Dispatcher $dispatcher) {
             if (empty($dispatcher->dispatcher_uid)) {
-                $lastId = (int) self::withTrashed()->max('id') + 1;
-                $dispatcher->dispatcher_uid = 'WFT-DP-'.str_pad((string) $lastId, 5, '0', STR_PAD_LEFT);
+                $dispatcher->dispatcher_uid = self::generateUid();
             }
             if (empty($dispatcher->hire_date)) {
                 $dispatcher->hire_date = now()->toDateString();
             }
         });
+    }
+
+    public static function generateUid(): string
+    {
+        do {
+            $uid = 'Dsp-'.random_int(1000, 9999);
+        } while (self::withTrashed()->where('dispatcher_uid', $uid)->exists());
+
+        return $uid;
     }
 
     public function user(): BelongsTo
