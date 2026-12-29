@@ -347,33 +347,37 @@ class DriverManagementAndInvoiceTest extends TestCase
             'status' => 'Assigned',
         ])->assertSessionHasErrors('pickup_at');
 
-        // 2. Admin issues temporary password -> creates dedicated DriverAccount (NEVER touches Admin `users`) & emails Driver!
+        // 2. Admin issues temporary password (leaving username & password blank -> auto "jordanp" + 8-digit numbers-only temp password!)
         $this->actingAs($admin)->post(route('admin.drivers.portal-account', $driver), [
             'action' => 'temp_password',
-            'username' => 'jordan.drv',
-            'password' => 'TempPass99!',
+            'password' => 'NotNumbers!',
+        ])->assertSessionHasErrors('password');
+
+        $this->actingAs($admin)->post(route('admin.drivers.portal-account', $driver), [
+            'action' => 'temp_password',
+            'password' => '48291053',
         ])->assertRedirect();
 
         $this->assertEquals($initialUserCount, User::count(), 'Driver portal login must NOT create or modify Admin users table');
         $driverAccount = DriverAccount::where('driver_id', $driver->id)->firstOrFail();
-        $this->assertEquals('jordan.drv', $driverAccount->username);
+        $this->assertEquals('jordanp', $driverAccount->username);
         $this->assertEquals('jordan@driver.com', $driverAccount->email);
         $this->assertTrue($driverAccount->must_change_password);
         $this->assertNotNull($driverAccount->invitation_sent_at);
 
         Mail::assertSent(DriverPortalInvitationMail::class, function (DriverPortalInvitationMail $mail) {
             return $mail->hasTo('jordan@driver.com')
-                && $mail->account->username === 'jordan.drv'
+                && $mail->account->username === 'jordanp'
                 && $mail->loginUrl === route('driver.login')
-                && $mail->plainPassword === 'TempPass99!'
+                && $mail->plainPassword === '48291053'
                 && $mail->mustChangePassword === true;
         });
 
-        // Resend invitation sends a fresh temporary password email to the driver
+        // Resend invitation sends a fresh auto-generated numbers-only temporary password email to the driver
         $resentPassword = null;
         $this->actingAs($admin)->post(route('admin.drivers.portal-account', $driver), [
             'action' => 'resend_invite',
-            'username' => 'jordan.drv',
+            'username' => 'jordanp',
         ])->assertRedirect();
         Mail::assertSent(DriverPortalInvitationMail::class, 2);
         Mail::assertSent(DriverPortalInvitationMail::class, function (DriverPortalInvitationMail $mail) use (&$resentPassword) {
@@ -385,14 +389,14 @@ class DriverManagementAndInvoiceTest extends TestCase
 
             return false;
         });
-        $this->assertNotEmpty($resentPassword);
+        $this->assertMatchesRegularExpression('/^\d{8}$/', (string) $resentPassword);
 
         // Log out Admin session so we test pure Driver session isolation
         $this->post('/logout');
 
-        // Driver signs in at dedicated /driver/login via USERNAME using the emailed temporary password
+        // Driver signs in at dedicated /driver/login via auto-generated USERNAME using the emailed numeric temporary password
         $this->post(route('driver.login.store'), [
-            'login' => 'jordan.drv',
+            'login' => 'jordanp',
             'password' => $resentPassword,
         ])->assertRedirect(route('driver.password.force-change.show'));
 

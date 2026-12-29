@@ -155,6 +155,7 @@ class DriverController extends Controller
             'auditLogs' => $auditLogs,
             'authLogs' => $authLogs,
             'driverLoginUrl' => route('driver.login'),
+            'suggestedUsername' => $driver->portalAccount?->username ?? DriverAccount::generateDefaultUsername($driver->full_legal_name),
             'isAdmin' => $request->user()?->isAdmin() ?? false,
             'flashSuccess' => session('success'),
             'generatedUploadLink' => session('generatedUploadLink'),
@@ -329,8 +330,15 @@ class DriverController extends Controller
         $validated = $request->validate([
             'action' => ['required', Rule::in(['create_or_update', 'temp_password', 'resend_invite', 'suspend', 'reactivate'])],
             'username' => ['nullable', 'string', 'max:80', 'regex:/^[A-Za-z0-9._-]+$/'],
-            'password' => ['nullable', 'string', 'min:8', 'max:100'],
+            'password' => $request->input('action') === 'temp_password'
+                ? ['nullable', 'string', 'min:6', 'max:20', 'regex:/^[0-9]+$/']
+                : ['nullable', 'string', 'min:8', 'max:100'],
             'send_email' => ['nullable', 'boolean'],
+        ], [
+            'password.regex' => 'Temporary password must contain numbers only.',
+            'password.min' => $request->input('action') === 'temp_password'
+                ? 'Temporary password must be at least 6 digits (numbers only).'
+                : 'Password must be at least 8 characters.',
         ]);
 
         $email = strtolower(trim($driver->email));
@@ -369,7 +377,7 @@ class DriverController extends Controller
         }
 
         $isNewAccount = ! $account;
-        $defaultUsername = $validated['username'] ?: ($account?->username ?: Str::slug($driver->full_legal_name, '.').'.'.strtolower(Str::substr($driver->driver_uid, -4)));
+        $defaultUsername = ($validated['username'] ?? null) ?: ($account?->username ?: DriverAccount::generateDefaultUsername($driver->full_legal_name, $account?->id));
         $isTemp = $validated['action'] === 'temp_password'
             || $validated['action'] === 'resend_invite'
             || ($isNewAccount && empty($validated['password']));
@@ -378,7 +386,7 @@ class DriverController extends Controller
         if ($isNewAccount || $isTemp || ! empty($validated['password'])) {
             $plainPasswordToShare = ! empty($validated['password'])
                 ? $validated['password']
-                : Str::password(10, true, true, false, false);
+                : DriverAccount::generateNumericTempPassword(8);
         }
 
         if ($isNewAccount) {
