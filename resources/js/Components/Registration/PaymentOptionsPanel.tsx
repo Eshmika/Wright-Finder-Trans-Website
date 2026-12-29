@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { VehicleDraft } from "./VehicleFormCard";
 
 export interface ExpensePreferenceDraft {
@@ -144,6 +144,94 @@ export default function PaymentOptionsPanel({
     showDispatcherSection = true,
     children,
 }: PaymentOptionsPanelProps) {
+    const [dispatchers, setDispatchers] =
+        useState<DispatcherOption[]>(existingDispatchers);
+    const [showQuickRegister, setShowQuickRegister] = useState(false);
+    const [quickSaving, setQuickSaving] = useState(false);
+    const [quickError, setQuickError] = useState<string | null>(null);
+    const [quickSuccess, setQuickSuccess] = useState<string | null>(null);
+    const [quickForm, setQuickForm] = useState({
+        full_legal_name: "",
+        phone: "",
+        email: "",
+        address: "",
+        create_user_account: false,
+        account_password: "",
+    });
+
+    useEffect(() => {
+        setDispatchers((prev) => {
+            const existingIds = new Set(prev.map((d) => d.id));
+            const merged = [...prev];
+            existingDispatchers.forEach((d) => {
+                if (!existingIds.has(d.id)) merged.push(d);
+            });
+            return merged;
+        });
+    }, [existingDispatchers]);
+
+    const formatQuickPhone = (raw: string): string => {
+        const digits = raw.replace(/\D/g, "").slice(0, 10);
+        if (digits.length <= 3) return digits;
+        if (digits.length <= 6)
+            return `(${digits.slice(0, 3)}) ${digits.slice(3)}`;
+        return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+    };
+
+    const handleQuickRegisterDispatcher = async () => {
+        setQuickError(null);
+        setQuickSuccess(null);
+        if (
+            !quickForm.full_legal_name.trim() ||
+            !quickForm.email.trim() ||
+            quickForm.phone.replace(/\D/g, "").length !== 10 ||
+            !quickForm.address.trim()
+        ) {
+            setQuickError(
+                "Please fill in Full Name, a 10-digit Phone, Email, and Address.",
+            );
+            return;
+        }
+        setQuickSaving(true);
+        try {
+            const res = await (window as any).axios.post(
+                route("admin.registration.dispatcher.quick"),
+                quickForm,
+            );
+            const created: DispatcherOption = res.data.dispatcher;
+            setDispatchers((prev) => [...prev, created]);
+            onChange({
+                ...value,
+                dispatcher_mode: "now",
+                dispatcher_id: String(created.id),
+            });
+            setShowQuickRegister(false);
+            setQuickForm({
+                full_legal_name: "",
+                phone: "",
+                email: "",
+                address: "",
+                create_user_account: false,
+                account_password: "",
+            });
+            setQuickSuccess(
+                `Dispatcher ${created.full_legal_name} (${created.dispatcher_uid}) registered and selected!`,
+            );
+        } catch (err: any) {
+            const errorsObj = err?.response?.data?.errors;
+            if (errorsObj) {
+                const firstMsg = Object.values(errorsObj).flat()[0];
+                setQuickError(String(firstMsg));
+            } else {
+                setQuickError(
+                    err?.response?.data?.message ||
+                        "Could not register dispatcher. Please check the fields and try again.",
+                );
+            }
+        } finally {
+            setQuickSaving(false);
+        }
+    };
     const patch = (partial: Partial<PaymentOptionsDraft>) =>
         onChange({ ...value, ...partial });
 
@@ -210,9 +298,14 @@ export default function PaymentOptionsPanel({
         <div className="space-y-6">
             {/* Financial Separation Policy Banner */}
             <div className="rounded-2xl bg-blue-50 border border-blue-200 px-4 py-3 text-xs text-dark-blue flex items-start gap-2.5">
-                <span className="font-black text-base leading-none mt-0.5">i</span>
+                <span className="font-black text-base leading-none mt-0.5">
+                    i
+                </span>
                 <div>
-                    <strong>Strict Financial Separation:</strong> WFT service fees, truck/trailer loan &amp; lease payments, managed expenses, driver earnings, and dispatcher earnings are always stored in separate records and never combined.
+                    <strong>Strict Financial Separation:</strong> WFT service
+                    fees, truck/trailer loan &amp; lease payments, managed
+                    expenses, driver earnings, and dispatcher earnings are
+                    always stored in separate records and never combined.
                 </div>
             </div>
 
@@ -305,7 +398,10 @@ export default function PaymentOptionsPanel({
                                     type="checkbox"
                                     checked={value.dispatching_enabled}
                                     onChange={(e) =>
-                                        patch({ dispatching_enabled: e.target.checked })
+                                        patch({
+                                            dispatching_enabled:
+                                                e.target.checked,
+                                        })
                                     }
                                     className="w-4 h-4 rounded border-slate-300 text-vivid-red focus:ring-vivid-red"
                                 />
@@ -318,10 +414,14 @@ export default function PaymentOptionsPanel({
                                             <input
                                                 type="radio"
                                                 checked={
-                                                    value.dispatching_pricing_type === "percentage"
+                                                    value.dispatching_pricing_type ===
+                                                    "percentage"
                                                 }
                                                 onChange={() =>
-                                                    patch({ dispatching_pricing_type: "percentage" })
+                                                    patch({
+                                                        dispatching_pricing_type:
+                                                            "percentage",
+                                                    })
                                                 }
                                                 className="text-vivid-red focus:ring-vivid-red"
                                             />
@@ -331,10 +431,14 @@ export default function PaymentOptionsPanel({
                                             <input
                                                 type="radio"
                                                 checked={
-                                                    value.dispatching_pricing_type === "flat_fee"
+                                                    value.dispatching_pricing_type ===
+                                                    "flat_fee"
                                                 }
                                                 onChange={() =>
-                                                    patch({ dispatching_pricing_type: "flat_fee" })
+                                                    patch({
+                                                        dispatching_pricing_type:
+                                                            "flat_fee",
+                                                    })
                                                 }
                                                 className="text-vivid-red focus:ring-vivid-red"
                                             />
@@ -344,7 +448,8 @@ export default function PaymentOptionsPanel({
 
                                     <div>
                                         <label className={LABEL_BASE}>
-                                            {value.dispatching_pricing_type === "percentage"
+                                            {value.dispatching_pricing_type ===
+                                            "percentage"
                                                 ? "Rate (%)"
                                                 : "Flat Amount ($)"}
                                         </label>
@@ -352,12 +457,18 @@ export default function PaymentOptionsPanel({
                                             type="number"
                                             step="0.01"
                                             min="0"
-                                            value={value.dispatching_rate_amount}
+                                            value={
+                                                value.dispatching_rate_amount
+                                            }
                                             onChange={(e) =>
-                                                patch({ dispatching_rate_amount: e.target.value })
+                                                patch({
+                                                    dispatching_rate_amount:
+                                                        e.target.value,
+                                                })
                                             }
                                             placeholder={
-                                                value.dispatching_pricing_type === "percentage"
+                                                value.dispatching_pricing_type ===
+                                                "percentage"
                                                     ? "e.g. 10"
                                                     : "e.g. 250.00"
                                             }
@@ -366,25 +477,40 @@ export default function PaymentOptionsPanel({
                                     </div>
 
                                     <div>
-                                        <label className={LABEL_BASE}>Billing Frequency</label>
+                                        <label className={LABEL_BASE}>
+                                            Billing Frequency
+                                        </label>
                                         <select
-                                            value={value.dispatching_billing_frequency}
+                                            value={
+                                                value.dispatching_billing_frequency
+                                            }
                                             onChange={(e) =>
                                                 patch({
-                                                    dispatching_billing_frequency: e.target.value,
+                                                    dispatching_billing_frequency:
+                                                        e.target.value,
                                                 })
                                             }
                                             className={INPUT_BASE}
                                         >
-                                            <option value="Weekly">Weekly</option>
-                                            <option value="Bi-Weekly">Bi-Weekly</option>
-                                            <option value="Monthly">Monthly</option>
-                                            <option value="Per Load">Per Load</option>
+                                            <option value="Weekly">
+                                                Weekly
+                                            </option>
+                                            <option value="Bi-Weekly">
+                                                Bi-Weekly
+                                            </option>
+                                            <option value="Monthly">
+                                                Monthly
+                                            </option>
+                                            <option value="Per Load">
+                                                Per Load
+                                            </option>
                                         </select>
                                     </div>
 
                                     <div className="sm:col-span-2 space-y-2">
-                                        <label className={LABEL_BASE}>Invoice Due Date</label>
+                                        <label className={LABEL_BASE}>
+                                            Invoice Due Date
+                                        </label>
                                         <div className="flex flex-wrap gap-4 text-xs">
                                             <label className="inline-flex items-center gap-1.5 cursor-pointer text-slate-700">
                                                 <input
@@ -395,7 +521,8 @@ export default function PaymentOptionsPanel({
                                                     }
                                                     onChange={() =>
                                                         patch({
-                                                            dispatching_due_date_mode: "set_now",
+                                                            dispatching_due_date_mode:
+                                                                "set_now",
                                                         })
                                                     }
                                                     className="text-vivid-red"
@@ -411,19 +538,27 @@ export default function PaymentOptionsPanel({
                                                     }
                                                     onChange={() =>
                                                         patch({
-                                                            dispatching_due_date_mode: "first_load",
-                                                            dispatching_invoice_due_date: "",
+                                                            dispatching_due_date_mode:
+                                                                "first_load",
+                                                            dispatching_invoice_due_date:
+                                                                "",
                                                         })
                                                     }
                                                     className="text-vivid-red"
                                                 />
-                                                <span>Set When First Load is Created</span>
+                                                <span>
+                                                    Set When First Load is
+                                                    Created
+                                                </span>
                                             </label>
                                         </div>
-                                        {value.dispatching_due_date_mode === "set_now" && (
+                                        {value.dispatching_due_date_mode ===
+                                            "set_now" && (
                                             <input
                                                 type="date"
-                                                value={value.dispatching_invoice_due_date}
+                                                value={
+                                                    value.dispatching_invoice_due_date
+                                                }
                                                 onChange={(e) =>
                                                     patch({
                                                         dispatching_invoice_due_date:
@@ -452,14 +587,18 @@ export default function PaymentOptionsPanel({
                                         Business Management Service
                                     </div>
                                     <div className="text-[11px] text-slate-500">
-                                        Manage your business operations with agreed pricing
+                                        Manage your business operations with
+                                        agreed pricing
                                     </div>
                                 </div>
                                 <input
                                     type="checkbox"
                                     checked={value.business_mgmt_enabled}
                                     onChange={(e) =>
-                                        patch({ business_mgmt_enabled: e.target.checked })
+                                        patch({
+                                            business_mgmt_enabled:
+                                                e.target.checked,
+                                        })
                                     }
                                     className="w-4 h-4 rounded border-slate-300 text-vivid-red focus:ring-vivid-red"
                                 />
@@ -472,11 +611,13 @@ export default function PaymentOptionsPanel({
                                             <input
                                                 type="radio"
                                                 checked={
-                                                    value.business_mgmt_pricing_type === "flat_fee"
+                                                    value.business_mgmt_pricing_type ===
+                                                    "flat_fee"
                                                 }
                                                 onChange={() =>
                                                     patch({
-                                                        business_mgmt_pricing_type: "flat_fee",
+                                                        business_mgmt_pricing_type:
+                                                            "flat_fee",
                                                     })
                                                 }
                                                 className="text-vivid-red focus:ring-vivid-red"
@@ -503,15 +644,20 @@ export default function PaymentOptionsPanel({
                                     </div>
 
                                     <div>
-                                        <label className={LABEL_BASE}>Amount ($)</label>
+                                        <label className={LABEL_BASE}>
+                                            Amount ($)
+                                        </label>
                                         <input
                                             type="number"
                                             step="0.01"
                                             min="0"
-                                            value={value.business_mgmt_rate_amount}
+                                            value={
+                                                value.business_mgmt_rate_amount
+                                            }
                                             onChange={(e) =>
                                                 patch({
-                                                    business_mgmt_rate_amount: e.target.value,
+                                                    business_mgmt_rate_amount:
+                                                        e.target.value,
                                                 })
                                             }
                                             placeholder="e.g. 250.00"
@@ -520,25 +666,40 @@ export default function PaymentOptionsPanel({
                                     </div>
 
                                     <div>
-                                        <label className={LABEL_BASE}>Billing Frequency</label>
+                                        <label className={LABEL_BASE}>
+                                            Billing Frequency
+                                        </label>
                                         <select
-                                            value={value.business_mgmt_billing_frequency}
+                                            value={
+                                                value.business_mgmt_billing_frequency
+                                            }
                                             onChange={(e) =>
                                                 patch({
-                                                    business_mgmt_billing_frequency: e.target.value,
+                                                    business_mgmt_billing_frequency:
+                                                        e.target.value,
                                                 })
                                             }
                                             className={INPUT_BASE}
                                         >
-                                            <option value="Monthly">Monthly</option>
-                                            <option value="Weekly">Weekly</option>
-                                            <option value="Bi-Weekly">Bi-Weekly</option>
-                                            <option value="Per Load">Per Load</option>
+                                            <option value="Monthly">
+                                                Monthly
+                                            </option>
+                                            <option value="Weekly">
+                                                Weekly
+                                            </option>
+                                            <option value="Bi-Weekly">
+                                                Bi-Weekly
+                                            </option>
+                                            <option value="Per Load">
+                                                Per Load
+                                            </option>
                                         </select>
                                     </div>
 
                                     <div className="sm:col-span-2 space-y-2">
-                                        <label className={LABEL_BASE}>Invoice Due Date</label>
+                                        <label className={LABEL_BASE}>
+                                            Invoice Due Date
+                                        </label>
                                         <div className="flex flex-wrap gap-4 text-xs">
                                             <label className="inline-flex items-center gap-1.5 cursor-pointer text-slate-700">
                                                 <input
@@ -549,7 +710,8 @@ export default function PaymentOptionsPanel({
                                                     }
                                                     onChange={() =>
                                                         patch({
-                                                            business_mgmt_due_date_mode: "set_now",
+                                                            business_mgmt_due_date_mode:
+                                                                "set_now",
                                                         })
                                                     }
                                                     className="text-vivid-red"
@@ -567,18 +729,25 @@ export default function PaymentOptionsPanel({
                                                         patch({
                                                             business_mgmt_due_date_mode:
                                                                 "first_load",
-                                                            business_mgmt_invoice_due_date: "",
+                                                            business_mgmt_invoice_due_date:
+                                                                "",
                                                         })
                                                     }
                                                     className="text-vivid-red"
                                                 />
-                                                <span>Set When First Load is Created</span>
+                                                <span>
+                                                    Set When First Load is
+                                                    Created
+                                                </span>
                                             </label>
                                         </div>
-                                        {value.business_mgmt_due_date_mode === "set_now" && (
+                                        {value.business_mgmt_due_date_mode ===
+                                            "set_now" && (
                                             <input
                                                 type="date"
-                                                value={value.business_mgmt_invoice_due_date}
+                                                value={
+                                                    value.business_mgmt_invoice_due_date
+                                                }
                                                 onChange={(e) =>
                                                     patch({
                                                         business_mgmt_invoice_due_date:
@@ -600,22 +769,30 @@ export default function PaymentOptionsPanel({
             <div className="rounded-2xl border border-slate-200 overflow-hidden bg-white">
                 <div className="bg-dark-blue px-5 py-3 flex flex-wrap items-center justify-between gap-2">
                     <h4 className="text-xs font-extrabold uppercase tracking-wider text-white">
-                        B. Fleet Management (Truck &amp; Trailer Loan / Lease / Rental)
+                        B. Fleet Management (Truck &amp; Trailer Loan / Lease /
+                        Rental)
                     </h4>
                     <span className="text-[10px] font-semibold text-white/75">
-                        Auto-populated from Vehicle Registration — no re-entry needed
+                        Auto-populated from Vehicle Registration — no re-entry
+                        needed
                     </span>
                 </div>
 
                 <div className="p-5 space-y-4">
-                    {financedTrucks.length === 0 && financedTrailers.length === 0 ? (
+                    {financedTrucks.length === 0 &&
+                    financedTrailers.length === 0 ? (
                         <div className="rounded-xl bg-slate-50 border border-slate-200 px-4 py-3 text-xs text-slate-600">
-                            No Financed, Leased, or Rented trucks or trailers were entered in the Vehicle Registration step. Owned (Paid Off) vehicles and externally provided trailers (e.g., Amazon) require no loan/lease payment management.
+                            No Financed, Leased, or Rented trucks or trailers
+                            were entered in the Vehicle Registration step. Owned
+                            (Paid Off) vehicles and externally provided trailers
+                            (e.g., Amazon) require no loan/lease payment
+                            management.
                         </div>
                     ) : (
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             {financedTrucks.map(({ v, idx }) => {
-                                const checked = value.managed_vehicle_indices.includes(idx);
+                                const checked =
+                                    value.managed_vehicle_indices.includes(idx);
                                 return (
                                     <label
                                         key={`truck-${idx}`}
@@ -630,31 +807,43 @@ export default function PaymentOptionsPanel({
                                             checked={checked}
                                             onChange={() =>
                                                 patch({
-                                                    managed_vehicle_indices: toggleIndexItem(
-                                                        value.managed_vehicle_indices,
-                                                        idx,
-                                                    ),
+                                                    managed_vehicle_indices:
+                                                        toggleIndexItem(
+                                                            value.managed_vehicle_indices,
+                                                            idx,
+                                                        ),
                                                 })
                                             }
                                             className="mt-1 w-4 h-4 rounded border-slate-300 text-vivid-red focus:ring-vivid-red"
                                         />
                                         <div className="text-xs space-y-1">
                                             <div className="font-extrabold text-slate-900">
-                                                Truck #{idx + 1}: {v.year} {v.make} {v.model}{" "}
+                                                Truck #{idx + 1}: {v.year}{" "}
+                                                {v.make} {v.model}{" "}
                                                 <span className="text-dark-blue">
                                                     ({v.ownership_type})
                                                 </span>
                                             </div>
                                             <div className="text-slate-600">
-                                                {v.financial.lender_or_company || "Lender/Company"} &bull;{" "}
-                                                <strong>${v.financial.payment_amount || "0.00"}</strong> /{" "}
+                                                {v.financial
+                                                    .lender_or_company ||
+                                                    "Lender/Company"}{" "}
+                                                &bull;{" "}
+                                                <strong>
+                                                    $
+                                                    {v.financial
+                                                        .payment_amount ||
+                                                        "0.00"}
+                                                </strong>{" "}
+                                                /{" "}
                                                 {v.financial.payment_frequency}
                                                 {v.financial.payment_due_date
                                                     ? ` • Due: ${v.financial.payment_due_date}`
                                                     : ""}
                                             </div>
                                             <div className="text-[11px] text-emerald-700 font-semibold">
-                                                Let WFT manage this truck payment
+                                                Let WFT manage this truck
+                                                payment
                                             </div>
                                         </div>
                                     </label>
@@ -662,7 +851,8 @@ export default function PaymentOptionsPanel({
                             })}
 
                             {financedTrailers.map(({ v, idx }) => {
-                                const checked = value.managed_trailer_indices.includes(idx);
+                                const checked =
+                                    value.managed_trailer_indices.includes(idx);
                                 return (
                                     <label
                                         key={`trailer-${idx}`}
@@ -677,36 +867,49 @@ export default function PaymentOptionsPanel({
                                             checked={checked}
                                             onChange={() =>
                                                 patch({
-                                                    managed_trailer_indices: toggleIndexItem(
-                                                        value.managed_trailer_indices,
-                                                        idx,
-                                                    ),
+                                                    managed_trailer_indices:
+                                                        toggleIndexItem(
+                                                            value.managed_trailer_indices,
+                                                            idx,
+                                                        ),
                                                 })
                                             }
                                             className="mt-1 w-4 h-4 rounded border-slate-300 text-vivid-red focus:ring-vivid-red"
                                         />
                                         <div className="text-xs space-y-1">
                                             <div className="font-extrabold text-slate-900">
-                                                Trailer (Vehicle #{idx + 1}): {v.trailer.year}{" "}
-                                                {v.trailer.make} {v.trailer.model}{" "}
+                                                Trailer (Vehicle #{idx + 1}):{" "}
+                                                {v.trailer.year}{" "}
+                                                {v.trailer.make}{" "}
+                                                {v.trailer.model}{" "}
                                                 <span className="text-dark-purple">
                                                     ({v.trailer.ownership_type})
                                                 </span>
                                             </div>
                                             <div className="text-slate-600">
-                                                {v.trailer.financial.lender_or_company ||
+                                                {v.trailer.financial
+                                                    .lender_or_company ||
                                                     "Trailer Lender"}{" "}
                                                 &bull;{" "}
                                                 <strong>
-                                                    ${v.trailer.financial.payment_amount || "0.00"}
+                                                    $
+                                                    {v.trailer.financial
+                                                        .payment_amount ||
+                                                        "0.00"}
                                                 </strong>{" "}
-                                                / {v.trailer.financial.payment_frequency}
-                                                {v.trailer.financial.payment_due_date
+                                                /{" "}
+                                                {
+                                                    v.trailer.financial
+                                                        .payment_frequency
+                                                }
+                                                {v.trailer.financial
+                                                    .payment_due_date
                                                     ? ` • Due: ${v.trailer.financial.payment_due_date}`
                                                     : ""}
                                             </div>
                                             <div className="text-[11px] text-emerald-700 font-semibold">
-                                                Let WFT manage this trailer payment (separate from truck)
+                                                Let WFT manage this trailer
+                                                payment (separate from truck)
                                             </div>
                                         </div>
                                     </label>
@@ -755,7 +958,8 @@ export default function PaymentOptionsPanel({
                                                 checked={cfg.enabled}
                                                 onChange={(e) =>
                                                     updateExpense(key, {
-                                                        enabled: e.target.checked,
+                                                        enabled:
+                                                            e.target.checked,
                                                     })
                                                 }
                                                 className="w-4 h-4 rounded border-slate-300 text-vivid-red focus:ring-vivid-red"
@@ -766,30 +970,47 @@ export default function PaymentOptionsPanel({
                                         {cfg.enabled && (
                                             <div className="flex flex-wrap items-center gap-2">
                                                 <select
-                                                    value={cfg.payment_frequency}
+                                                    value={
+                                                        cfg.payment_frequency
+                                                    }
                                                     onChange={(e) =>
                                                         updateExpense(key, {
-                                                            payment_frequency: e.target.value,
+                                                            payment_frequency:
+                                                                e.target.value,
                                                         })
                                                     }
                                                     className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-[11px] font-semibold text-slate-700"
                                                 >
-                                                    <option value="Weekly">Weekly</option>
-                                                    <option value="Bi-Weekly">Bi-Weekly</option>
-                                                    <option value="Monthly">Monthly</option>
-                                                    <option value="Per Load">Per Load</option>
-                                                    <option value="As Needed">As Needed</option>
+                                                    <option value="Weekly">
+                                                        Weekly
+                                                    </option>
+                                                    <option value="Bi-Weekly">
+                                                        Bi-Weekly
+                                                    </option>
+                                                    <option value="Monthly">
+                                                        Monthly
+                                                    </option>
+                                                    <option value="Per Load">
+                                                        Per Load
+                                                    </option>
+                                                    <option value="As Needed">
+                                                        As Needed
+                                                    </option>
                                                 </select>
 
                                                 <select
                                                     value={cfg.due_date_mode}
                                                     onChange={(e) =>
                                                         updateExpense(key, {
-                                                            due_date_mode: e.target.value as
+                                                            due_date_mode: e
+                                                                .target
+                                                                .value as
                                                                 | "set_now"
                                                                 | "first_load",
                                                             payment_due_date:
-                                                                e.target.value === "first_load"
+                                                                e.target
+                                                                    .value ===
+                                                                "first_load"
                                                                     ? ""
                                                                     : cfg.payment_due_date,
                                                         })
@@ -799,16 +1020,23 @@ export default function PaymentOptionsPanel({
                                                     <option value="first_load">
                                                         Due on First Load
                                                     </option>
-                                                    <option value="set_now">Set Due Date</option>
+                                                    <option value="set_now">
+                                                        Set Due Date
+                                                    </option>
                                                 </select>
 
-                                                {cfg.due_date_mode === "set_now" && (
+                                                {cfg.due_date_mode ===
+                                                    "set_now" && (
                                                     <input
                                                         type="date"
-                                                        value={cfg.payment_due_date}
+                                                        value={
+                                                            cfg.payment_due_date
+                                                        }
                                                         onChange={(e) =>
                                                             updateExpense(key, {
-                                                                payment_due_date: e.target.value,
+                                                                payment_due_date:
+                                                                    e.target
+                                                                        .value,
                                                             })
                                                         }
                                                         className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-[11px] text-slate-700"
@@ -831,36 +1059,48 @@ export default function PaymentOptionsPanel({
                         </h4>
                     </div>
                     <div className="p-5 space-y-3 flex-1">
-                        {Object.entries(additionalServices).map(([key, label]) => (
-                            <label
-                                key={key}
-                                className="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer text-xs font-bold text-slate-800"
-                            >
-                                <input
-                                    type="checkbox"
-                                    checked={value.additional_services.includes(key)}
-                                    onChange={() =>
-                                        patch({
-                                            additional_services: toggleArrayItem(
-                                                value.additional_services,
-                                                key,
-                                            ),
-                                        })
-                                    }
-                                    className="w-4 h-4 rounded border-slate-300 text-vivid-red focus:ring-vivid-red"
-                                />
-                                <span>{label}</span>
-                            </label>
-                        ))}
+                        {Object.entries(additionalServices).map(
+                            ([key, label]) => (
+                                <label
+                                    key={key}
+                                    className="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer text-xs font-bold text-slate-800"
+                                >
+                                    <input
+                                        type="checkbox"
+                                        checked={value.additional_services.includes(
+                                            key,
+                                        )}
+                                        onChange={() =>
+                                            patch({
+                                                additional_services:
+                                                    toggleArrayItem(
+                                                        value.additional_services,
+                                                        key,
+                                                    ),
+                                            })
+                                        }
+                                        className="w-4 h-4 rounded border-slate-300 text-vivid-red focus:ring-vivid-red"
+                                    />
+                                    <span>{label}</span>
+                                </label>
+                            ),
+                        )}
 
-                        {value.additional_services.includes("other_services") && (
+                        {value.additional_services.includes(
+                            "other_services",
+                        ) && (
                             <div className="pt-2">
-                                <label className={LABEL_BASE}>Other Service Details</label>
+                                <label className={LABEL_BASE}>
+                                    Other Service Details
+                                </label>
                                 <textarea
                                     rows={3}
                                     value={value.other_services_notes}
                                     onChange={(e) =>
-                                        patch({ other_services_notes: e.target.value })
+                                        patch({
+                                            other_services_notes:
+                                                e.target.value,
+                                        })
                                     }
                                     placeholder="Describe any additional WFT support services..."
                                     className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-dark-blue focus:outline-none"
@@ -885,7 +1125,8 @@ export default function PaymentOptionsPanel({
                         </label>
                         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
                             {paymentMethods.map((method) => {
-                                const checked = value.payment_methods.includes(method);
+                                const checked =
+                                    value.payment_methods.includes(method);
                                 return (
                                     <label
                                         key={method}
@@ -900,15 +1141,18 @@ export default function PaymentOptionsPanel({
                                             checked={checked}
                                             onChange={() =>
                                                 patch({
-                                                    payment_methods: toggleArrayItem(
-                                                        value.payment_methods,
-                                                        method,
-                                                    ),
+                                                    payment_methods:
+                                                        toggleArrayItem(
+                                                            value.payment_methods,
+                                                            method,
+                                                        ),
                                                 })
                                             }
                                             className="rounded border-slate-300 text-vivid-red focus:ring-vivid-red"
                                         />
-                                        <span className="truncate">{method}</span>
+                                        <span className="truncate">
+                                            {method}
+                                        </span>
                                     </label>
                                 );
                             })}
@@ -917,7 +1161,9 @@ export default function PaymentOptionsPanel({
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-start">
                         <div>
-                            <label className={LABEL_BASE}>Billing Frequency</label>
+                            <label className={LABEL_BASE}>
+                                Billing Frequency
+                            </label>
                             <select
                                 value={value.billing_frequency}
                                 onChange={(e) =>
@@ -933,14 +1179,15 @@ export default function PaymentOptionsPanel({
                         </div>
 
                         <div>
-                            <label className={LABEL_BASE}>Invoice Due Date</label>
+                            <label className={LABEL_BASE}>
+                                Invoice Due Date
+                            </label>
                             <select
                                 value={value.billing_due_date_mode}
                                 onChange={(e) =>
                                     patch({
-                                        billing_due_date_mode: e.target.value as
-                                            | "set_now"
-                                            | "first_load",
+                                        billing_due_date_mode: e.target
+                                            .value as "set_now" | "first_load",
                                         billing_invoice_due_date:
                                             e.target.value === "first_load"
                                                 ? ""
@@ -949,7 +1196,9 @@ export default function PaymentOptionsPanel({
                                 }
                                 className={INPUT_BASE}
                             >
-                                <option value="first_load">Set When First Load Starts</option>
+                                <option value="first_load">
+                                    Set When First Load Starts
+                                </option>
                                 <option value="set_now">Set Date Now</option>
                             </select>
                             {value.billing_due_date_mode === "set_now" && (
@@ -957,7 +1206,10 @@ export default function PaymentOptionsPanel({
                                     type="date"
                                     value={value.billing_invoice_due_date}
                                     onChange={(e) =>
-                                        patch({ billing_invoice_due_date: e.target.value })
+                                        patch({
+                                            billing_invoice_due_date:
+                                                e.target.value,
+                                        })
                                     }
                                     className={`${INPUT_BASE} mt-2`}
                                 />
@@ -965,7 +1217,9 @@ export default function PaymentOptionsPanel({
                         </div>
 
                         <div>
-                            <label className={LABEL_BASE}>Billing Contact Name</label>
+                            <label className={LABEL_BASE}>
+                                Billing Contact Name
+                            </label>
                             <input
                                 type="text"
                                 value={value.billing_contact}
@@ -996,7 +1250,8 @@ export default function PaymentOptionsPanel({
                                     className="hidden"
                                     onChange={(e) =>
                                         patch({
-                                            agreement_file: e.target.files?.[0] || null,
+                                            agreement_file:
+                                                e.target.files?.[0] || null,
                                         })
                                     }
                                 />
@@ -1014,7 +1269,8 @@ export default function PaymentOptionsPanel({
                 <div className="rounded-2xl border border-slate-200 overflow-hidden bg-white">
                     <div className="bg-dark-blue px-5 py-3 flex flex-wrap items-center justify-between gap-2">
                         <h4 className="text-xs font-extrabold uppercase tracking-wider text-white">
-                            G. Dispatcher Assignment (Optional &amp; Separate from Driver Pay)
+                            G. Dispatcher Assignment (Optional &amp; Separate
+                            from Driver Pay)
                         </h4>
                         <span className="text-[10px] font-semibold text-white/75">
                             Assign a dispatcher now or later
@@ -1025,7 +1281,9 @@ export default function PaymentOptionsPanel({
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <button
                                 type="button"
-                                onClick={() => patch({ dispatcher_mode: "now" })}
+                                onClick={() =>
+                                    patch({ dispatcher_mode: "now" })
+                                }
                                 className={`text-left p-3.5 rounded-xl border-2 transition ${
                                     value.dispatcher_mode === "now"
                                         ? "border-vivid-red bg-rose-50/40"
@@ -1036,13 +1294,16 @@ export default function PaymentOptionsPanel({
                                     Assign a Dispatcher Now
                                 </div>
                                 <div className="text-[11px] text-slate-500 mt-0.5">
-                                    Link a registered dispatcher, vehicle assignment, and separate payment agreement.
+                                    Link a registered dispatcher, vehicle
+                                    assignment, and separate payment agreement.
                                 </div>
                             </button>
 
                             <button
                                 type="button"
-                                onClick={() => patch({ dispatcher_mode: "later" })}
+                                onClick={() =>
+                                    patch({ dispatcher_mode: "later" })
+                                }
                                 className={`text-left p-3.5 rounded-xl border-2 transition ${
                                     value.dispatcher_mode === "later"
                                         ? "border-vivid-red bg-rose-50/40"
@@ -1053,53 +1314,302 @@ export default function PaymentOptionsPanel({
                                     Assign a Dispatcher Later
                                 </div>
                                 <div className="text-[11px] text-slate-500 mt-0.5">
-                                    Skip for now — dispatcher details and payment stay hidden until assignment.
+                                    Skip for now — dispatcher details and
+                                    payment stay hidden until assignment.
                                 </div>
                             </button>
                         </div>
 
                         {value.dispatcher_mode === "now" && (
                             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
-                                {existingDispatchers.length === 0 ? (
-                                    <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3">
-                                        No dispatchers registered yet. You can register a dispatcher under <strong>Register as a Dispatcher</strong> and assign them anytime without restarting company registration.
+                                {quickSuccess && (
+                                    <div className="text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2.5">
+                                        ✓ {quickSuccess}
                                     </div>
-                                ) : (
+                                )}
+
+                                {dispatchers.length === 0 &&
+                                    !showQuickRegister && (
+                                        <div className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                            <div>
+                                                <div className="font-bold">
+                                                    No dispatchers available
+                                                    yet.
+                                                </div>
+                                                <div className="text-[11px] text-amber-800 mt-0.5">
+                                                    Register a dispatcher right
+                                                    here without leaving this
+                                                    Trucking Business
+                                                    registration.
+                                                </div>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setQuickError(null);
+                                                    setShowQuickRegister(true);
+                                                }}
+                                                className="shrink-0 px-4 py-2 rounded-xl bg-vivid-red hover:bg-red-700 text-white text-xs font-bold shadow-sm transition"
+                                            >
+                                                + Register Dispatcher Here
+                                            </button>
+                                        </div>
+                                    )}
+
+                                {showQuickRegister && (
+                                    <div className="p-4 rounded-2xl bg-white border-2 border-dark-blue/25 shadow-sm space-y-3.5">
+                                        <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                                            <div>
+                                                <div className="text-xs font-extrabold text-dark-blue">
+                                                    Quick Register New
+                                                    Dispatcher
+                                                </div>
+                                                <div className="text-[11px] text-slate-500">
+                                                    Saves immediately to
+                                                    Dispatchers and selects them
+                                                    below — your company
+                                                    registration progress stays
+                                                    intact.
+                                                </div>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setShowQuickRegister(false)
+                                                }
+                                                className="text-xs font-bold text-slate-500 hover:text-slate-800"
+                                            >
+                                                Cancel
+                                            </button>
+                                        </div>
+
+                                        {quickError && (
+                                            <div className="text-xs font-semibold text-vivid-red bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                                                {quickError}
+                                            </div>
+                                        )}
+
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                            <div>
+                                                <label className={LABEL_BASE}>
+                                                    Full Legal Name *
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    value={
+                                                        quickForm.full_legal_name
+                                                    }
+                                                    onChange={(e) =>
+                                                        setQuickForm({
+                                                            ...quickForm,
+                                                            full_legal_name:
+                                                                e.target.value,
+                                                        })
+                                                    }
+                                                    placeholder="e.g. Alex Carter"
+                                                    className={INPUT_BASE}
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className={LABEL_BASE}>
+                                                    Phone (10 digits) *
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    value={quickForm.phone}
+                                                    onChange={(e) =>
+                                                        setQuickForm({
+                                                            ...quickForm,
+                                                            phone: formatQuickPhone(
+                                                                e.target.value,
+                                                            ),
+                                                        })
+                                                    }
+                                                    placeholder="(555) 123-4567"
+                                                    className={INPUT_BASE}
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className={LABEL_BASE}>
+                                                    Email Address *
+                                                </label>
+                                                <input
+                                                    type="email"
+                                                    value={quickForm.email}
+                                                    onChange={(e) =>
+                                                        setQuickForm({
+                                                            ...quickForm,
+                                                            email: e.target
+                                                                .value,
+                                                        })
+                                                    }
+                                                    placeholder="dispatcher@company.com"
+                                                    className={INPUT_BASE}
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className={LABEL_BASE}>
+                                                    Address *
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    value={quickForm.address}
+                                                    onChange={(e) =>
+                                                        setQuickForm({
+                                                            ...quickForm,
+                                                            address:
+                                                                e.target.value,
+                                                        })
+                                                    }
+                                                    placeholder="123 Dispatch Ave, Atlanta, GA"
+                                                    className={INPUT_BASE}
+                                                />
+                                            </div>
+                                        </div>
+
+                                        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                                            <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={
+                                                        quickForm.create_user_account
+                                                    }
+                                                    onChange={(e) =>
+                                                        setQuickForm({
+                                                            ...quickForm,
+                                                            create_user_account:
+                                                                e.target
+                                                                    .checked,
+                                                        })
+                                                    }
+                                                    className="rounded border-slate-300 text-vivid-red focus:ring-vivid-red"
+                                                />
+                                                <span>
+                                                    Also create dispatcher
+                                                    portal login
+                                                </span>
+                                            </label>
+
+                                            {quickForm.create_user_account && (
+                                                <input
+                                                    type="text"
+                                                    value={
+                                                        quickForm.account_password
+                                                    }
+                                                    onChange={(e) =>
+                                                        setQuickForm({
+                                                            ...quickForm,
+                                                            account_password:
+                                                                e.target.value,
+                                                        })
+                                                    }
+                                                    placeholder="Password (min 8 chars, optional)"
+                                                    className="h-9 w-64 rounded-xl border border-slate-300 bg-white px-3 text-xs text-slate-800"
+                                                />
+                                            )}
+                                        </div>
+
+                                        <div className="flex justify-end gap-2 pt-1">
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setShowQuickRegister(false)
+                                                }
+                                                className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                                            >
+                                                Cancel
+                                            </button>
+                                            <button
+                                                type="button"
+                                                disabled={quickSaving}
+                                                onClick={
+                                                    handleQuickRegisterDispatcher
+                                                }
+                                                className="px-5 py-2 rounded-xl bg-dark-blue hover:bg-dark-purple text-white text-xs font-bold shadow-sm transition disabled:opacity-60"
+                                            >
+                                                {quickSaving
+                                                    ? "Registering..."
+                                                    : "Save & Select Dispatcher"}
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {dispatchers.length > 0 && (
                                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                                         <div>
-                                            <label className={LABEL_BASE}>Select Dispatcher *</label>
+                                            <div className="flex items-center justify-between mb-1">
+                                                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                                                    Select Dispatcher *
+                                                </label>
+                                                {!showQuickRegister && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setQuickError(null);
+                                                            setShowQuickRegister(
+                                                                true,
+                                                            );
+                                                        }}
+                                                        className="text-[10px] font-bold text-vivid-red hover:underline"
+                                                    >
+                                                        + New Dispatcher
+                                                    </button>
+                                                )}
+                                            </div>
                                             <select
                                                 value={value.dispatcher_id}
                                                 onChange={(e) =>
-                                                    patch({ dispatcher_id: e.target.value })
+                                                    patch({
+                                                        dispatcher_id:
+                                                            e.target.value,
+                                                    })
                                                 }
                                                 className={INPUT_BASE}
                                             >
-                                                <option value="">Choose Dispatcher...</option>
-                                                {existingDispatchers.map((d) => (
-                                                    <option key={d.id} value={d.id}>
-                                                        {d.full_legal_name} ({d.dispatcher_uid})
+                                                <option value="">
+                                                    Choose Dispatcher...
+                                                </option>
+                                                {dispatchers.map((d) => (
+                                                    <option
+                                                        key={d.id}
+                                                        value={d.id}
+                                                    >
+                                                        {d.full_legal_name} (
+                                                        {d.dispatcher_uid})
                                                     </option>
                                                 ))}
                                             </select>
                                         </div>
 
                                         <div>
-                                            <label className={LABEL_BASE}>Assigned Vehicle</label>
+                                            <label className={LABEL_BASE}>
+                                                Assigned Vehicle
+                                            </label>
                                             <select
-                                                value={value.dispatcher_vehicle_index}
+                                                value={
+                                                    value.dispatcher_vehicle_index
+                                                }
                                                 onChange={(e) =>
                                                     patch({
-                                                        dispatcher_vehicle_index: e.target.value,
+                                                        dispatcher_vehicle_index:
+                                                            e.target.value,
                                                     })
                                                 }
                                                 className={INPUT_BASE}
                                             >
-                                                <option value="">Entire Company Fleet</option>
+                                                <option value="">
+                                                    Entire Company Fleet
+                                                </option>
                                                 {vehicles.map((v, idx) => (
-                                                    <option key={idx} value={String(idx)}>
-                                                        Vehicle #{idx + 1}: {v.year} {v.make}{" "}
-                                                        {v.model || v.vehicle_type}
+                                                    <option
+                                                        key={idx}
+                                                        value={String(idx)}
+                                                    >
+                                                        Vehicle #{idx + 1}:{" "}
+                                                        {v.year} {v.make}{" "}
+                                                        {v.model ||
+                                                            v.vehicle_type}
                                                     </option>
                                                 ))}
                                             </select>
@@ -1110,34 +1620,42 @@ export default function PaymentOptionsPanel({
                                                 Dispatcher Pay Method
                                             </label>
                                             <select
-                                                value={value.dispatcher_payment_method}
+                                                value={
+                                                    value.dispatcher_payment_method
+                                                }
                                                 onChange={(e) =>
                                                     patch({
-                                                        dispatcher_payment_method: e.target.value,
+                                                        dispatcher_payment_method:
+                                                            e.target.value,
                                                     })
                                                 }
                                                 className={INPUT_BASE}
                                             >
-                                                {Object.entries(dispatcherPaymentMethods).map(
-                                                    ([k, lbl]) => (
-                                                        <option key={k} value={k}>
-                                                            {lbl}
-                                                        </option>
-                                                    ),
-                                                )}
+                                                {Object.entries(
+                                                    dispatcherPaymentMethods,
+                                                ).map(([k, lbl]) => (
+                                                    <option key={k} value={k}>
+                                                        {lbl}
+                                                    </option>
+                                                ))}
                                             </select>
                                         </div>
 
                                         <div>
-                                            <label className={LABEL_BASE}>Rate / Amount</label>
+                                            <label className={LABEL_BASE}>
+                                                Rate / Amount
+                                            </label>
                                             <input
                                                 type="number"
                                                 step="0.01"
                                                 min="0"
-                                                value={value.dispatcher_rate_amount}
+                                                value={
+                                                    value.dispatcher_rate_amount
+                                                }
                                                 onChange={(e) =>
                                                     patch({
-                                                        dispatcher_rate_amount: e.target.value,
+                                                        dispatcher_rate_amount:
+                                                            e.target.value,
                                                     })
                                                 }
                                                 placeholder="Enter rate or amount"
@@ -1146,9 +1664,13 @@ export default function PaymentOptionsPanel({
                                         </div>
 
                                         <div>
-                                            <label className={LABEL_BASE}>Pay Frequency</label>
+                                            <label className={LABEL_BASE}>
+                                                Pay Frequency
+                                            </label>
                                             <select
-                                                value={value.dispatcher_payment_frequency}
+                                                value={
+                                                    value.dispatcher_payment_frequency
+                                                }
                                                 onChange={(e) =>
                                                     patch({
                                                         dispatcher_payment_frequency:
@@ -1157,21 +1679,34 @@ export default function PaymentOptionsPanel({
                                                 }
                                                 className={INPUT_BASE}
                                             >
-                                                <option value="Weekly">Weekly</option>
-                                                <option value="Bi-Weekly">Bi-Weekly</option>
-                                                <option value="Monthly">Monthly</option>
-                                                <option value="Per Load">Per Load</option>
+                                                <option value="Weekly">
+                                                    Weekly
+                                                </option>
+                                                <option value="Bi-Weekly">
+                                                    Bi-Weekly
+                                                </option>
+                                                <option value="Monthly">
+                                                    Monthly
+                                                </option>
+                                                <option value="Per Load">
+                                                    Per Load
+                                                </option>
                                             </select>
                                         </div>
 
                                         <div>
-                                            <label className={LABEL_BASE}>Effective Date</label>
+                                            <label className={LABEL_BASE}>
+                                                Effective Date
+                                            </label>
                                             <input
                                                 type="date"
-                                                value={value.dispatcher_effective_date}
+                                                value={
+                                                    value.dispatcher_effective_date
+                                                }
                                                 onChange={(e) =>
                                                     patch({
-                                                        dispatcher_effective_date: e.target.value,
+                                                        dispatcher_effective_date:
+                                                            e.target.value,
                                                     })
                                                 }
                                                 className={INPUT_BASE}
@@ -1180,7 +1715,8 @@ export default function PaymentOptionsPanel({
 
                                         <div className="sm:col-span-2 lg:col-span-3">
                                             <label className={LABEL_BASE}>
-                                                Dispatcher Agreement Upload (Optional — Google Drive)
+                                                Dispatcher Agreement Upload
+                                                (Optional — Google Drive)
                                             </label>
                                             <input
                                                 type="file"
@@ -1188,7 +1724,9 @@ export default function PaymentOptionsPanel({
                                                 onChange={(e) =>
                                                     patch({
                                                         dispatcher_agreement_file:
-                                                            e.target.files?.[0] || null,
+                                                            e.target
+                                                                .files?.[0] ||
+                                                            null,
                                                     })
                                                 }
                                                 className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-700"

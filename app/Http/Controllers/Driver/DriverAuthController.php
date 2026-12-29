@@ -9,6 +9,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -119,13 +120,26 @@ class DriverAuthController extends Controller
         $account = Auth::guard('driver')->user();
 
         $validated = $request->validate([
+            'username' => [
+                'nullable',
+                'string',
+                'max:80',
+                'regex:/^[A-Za-z0-9._-]+$/',
+                Rule::unique('driver_accounts', 'username')->ignore($account->id),
+            ],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
 
-        $account->update([
+        $updates = [
             'password' => $validated['password'],
             'must_change_password' => false,
-        ]);
+        ];
+
+        if (! empty($validated['username']) && $validated['username'] !== $account->username) {
+            $updates['username'] = $validated['username'];
+        }
+
+        $account->update($updates);
 
         AuthActivityLog::logEvent(
             userId: null,
@@ -137,7 +151,7 @@ class DriverAuthController extends Controller
         );
 
         return redirect()->route('driver.portal.index')
-            ->with('success', 'Your new password is set! Welcome to the Wright Finder Trans Driver Portal.');
+            ->with('success', 'Your login credentials are set! Welcome to the Wright Finder Trans Driver Portal.');
     }
 
     public function logout(Request $request): RedirectResponse

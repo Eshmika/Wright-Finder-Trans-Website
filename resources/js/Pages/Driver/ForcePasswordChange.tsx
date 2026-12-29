@@ -11,6 +11,7 @@ export default function ForcePasswordChange({ driverName, username }: Props) {
     const [showPassword, setShowPassword] = useState(false);
 
     const { data, setData, post, processing, errors, reset } = useForm({
+        username: username || "",
         password: "",
         password_confirmation: "",
     });
@@ -65,6 +66,27 @@ export default function ForcePasswordChange({ driverName, username }: Props) {
                 </div>
 
                 <form onSubmit={submit} className="space-y-4">
+                    <div>
+                        <label
+                            htmlFor="username"
+                            className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-300"
+                        >
+                            Driver Username (Optional — Keep or Customize)
+                        </label>
+                        <input
+                            id="username"
+                            type="text"
+                            value={data.username}
+                            placeholder="e.g. johnd"
+                            onChange={(e) => setData("username", e.target.value)}
+                            className="block w-full rounded-xl border border-slate-700 bg-slate-800/90 px-4 py-3 text-sm text-white placeholder-slate-500 focus:border-vivid-red focus:outline-none focus:ring-2 focus:ring-vivid-red/40"
+                        />
+                        <p className="mt-1 text-[11px] text-slate-400">
+                            You can keep your auto-assigned username or create your own.
+                        </p>
+                        <InputError message={errors.username} className="mt-1.5 text-xs text-vivid-red" />
+                    </div>
+
                     <div>
                         <label
                             htmlFor="password"

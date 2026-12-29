@@ -243,9 +243,17 @@ class RegistrationSystemTest extends TestCase
         $this->assertEquals(1, DispatcherPaymentAgreement::where('dispatcher_id', $existingDispatcher->id)->where('rate_amount', 5)->count());
 
         // Sent to Admin Review Queue
+        $this->assertMatchesRegularExpression('/^WFT-\d{4}$/', $company->company_uid);
+        $this->assertMatchesRegularExpression('/^Reg-\d{4}$/', $truck1->vehicle_uid);
+        $this->assertMatchesRegularExpression('/^Drv-\d{4}$/', $driver->driver_uid);
         $submission = RegistrationSubmission::where('company_id', $company->id)->firstOrFail();
         $this->assertEquals('trucking_business', $submission->registration_type);
         $this->assertEquals('Pending Documents', $submission->status);
+
+        // Admin requests missing information with only message (no recipient_email) -> must succeed & generate upload link
+        $this->actingAs($admin)->post(route('admin.registration.reviews.request-info', $submission), [
+            'message' => 'Please upload your W-9 and MC Authority.',
+        ])->assertRedirect()->assertSessionHas('generatedUploadLink');
     }
 
     public function test_wft_vehicle_only_and_wft_vehicle_plus_driver_workflows(): void
@@ -344,7 +352,7 @@ class RegistrationSystemTest extends TestCase
         $res->assertRedirect();
 
         $dispatcher = Dispatcher::where('email', 'taylor@wft.com')->firstOrFail();
-        $this->assertStringStartsWith('WFT-DP-', $dispatcher->dispatcher_uid);
+        $this->assertMatchesRegularExpression('/^Dsp-\d{4}$/', $dispatcher->dispatcher_uid);
         $this->assertNotNull($dispatcher->user_id);
 
         $dispatcherUser = User::findOrFail($dispatcher->user_id);

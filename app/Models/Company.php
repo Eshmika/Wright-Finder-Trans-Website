@@ -60,9 +60,11 @@ class Company extends Model
 
     public static function generateUid(): string
     {
-        $lastId = (int) self::max('id') + 1;
+        do {
+            $uid = 'WFT-'.random_int(1000, 9999);
+        } while (self::where('company_uid', $uid)->exists());
 
-        return 'WFT-CO-'.str_pad((string) $lastId, 5, '0', STR_PAD_LEFT);
+        return $uid;
     }
 
     /**

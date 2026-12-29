@@ -99,8 +99,7 @@ class Driver extends Model
     {
         static::creating(function (Driver $driver) {
             if (empty($driver->driver_uid)) {
-                $lastId = (int) self::withTrashed()->max('id') + 1;
-                $driver->driver_uid = 'WFT-DR-'.str_pad((string) $lastId, 5, '0', STR_PAD_LEFT);
+                $driver->driver_uid = self::generateUid();
             }
             if (empty($driver->hire_date)) {
                 $driver->hire_date = now()->toDateString();
@@ -109,6 +108,15 @@ class Driver extends Model
                 $driver->availability_status = 'Available';
             }
         });
+    }
+
+    public static function generateUid(): string
+    {
+        do {
+            $uid = 'Drv-'.random_int(1000, 9999);
+        } while (self::withTrashed()->where('driver_uid', $uid)->exists());
+
+        return $uid;
     }
 
     public function user(): BelongsTo

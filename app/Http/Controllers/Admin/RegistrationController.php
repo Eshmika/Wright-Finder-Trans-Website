@@ -1151,6 +1151,92 @@ class RegistrationController extends Controller
         ]);
     }
 
+    /**
+     * Inline Quick-Register Dispatcher endpoint (used inside Register a Trucking Business -> Section G
+     * so the user can register and immediately select a dispatcher without leaving the wizard).
+     */
+    public function dispatcherQuickStore(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'full_legal_name' => ['required', 'string', 'max:255'],
+            'phone' => [
+                'required',
+                'string',
+                'max:40',
+                function (string $attribute, mixed $value, \Closure $fail) {
+                    $digits = preg_replace('/\D+/', '', (string) $value);
+                    if (strlen($digits) !== 10) {
+                        $fail('The phone number must contain exactly 10 digits.');
+                    }
+                },
+            ],
+            'email' => ['required', 'email', 'max:255', 'unique:dispatchers,email'],
+            'address' => ['required', 'string', 'max:1000'],
+            'create_user_account' => ['nullable', 'boolean'],
+            'account_password' => ['nullable', 'string', 'min:8', 'max:100'],
+        ], [
+            'email.unique' => 'A dispatcher with this email address is already registered.',
+        ]);
+
+        $dispatcher = null;
+
+        DB::transaction(function () use ($request, $validated, &$dispatcher) {
+            $userId = $request->user()?->id;
+            $normalizedEmail = strtolower(trim($validated['email']));
+            $defaultPermissions = ['dispatch_loads', 'view_assigned_vehicles', 'view_assigned_drivers'];
+            $linkedUserId = null;
+
+            if ($request->boolean('create_user_account')) {
+                $existingUser = User::where('email', $normalizedEmail)->first();
+                if ($existingUser) {
+                    $linkedUserId = $existingUser->id;
+                } else {
+                    $rawPassword = ! empty($validated['account_password'])
+                        ? $validated['account_password']
+                        : Str::password(12, true, true, false, false);
+
+                    $newUser = User::create([
+                        'name' => $validated['full_legal_name'],
+                        'email' => $normalizedEmail,
+                        'password' => $rawPassword,
+                        'role' => 'dispatcher',
+                        'permissions' => $defaultPermissions,
+                        'email_verified_at' => now(),
+                    ]);
+                    $linkedUserId = $newUser->id;
+                }
+            }
+
+            $isAutoApproved = $request->user()?->isAdmin() ?? false;
+
+            $dispatcher = Dispatcher::create([
+                'user_id' => $linkedUserId,
+                'full_legal_name' => $validated['full_legal_name'],
+                'phone' => $validated['phone'],
+                'email' => $normalizedEmail,
+                'address' => $validated['address'],
+                'assignment_scope' => 'assigned_vehicles',
+                'management_level' => 'limited',
+                'permissions' => $defaultPermissions,
+                'registration_status' => $isAutoApproved ? 'Approved' : 'Pending Review',
+                'status' => 'Active',
+                'created_by' => $userId,
+                'approved_by' => $isAutoApproved ? $userId : null,
+                'approved_at' => $isAutoApproved ? now() : null,
+            ]);
+        });
+
+        return response()->json([
+            'dispatcher' => [
+                'id' => $dispatcher->id,
+                'dispatcher_uid' => $dispatcher->dispatcher_uid,
+                'full_legal_name' => $dispatcher->full_legal_name,
+                'email' => $dispatcher->email,
+                'status' => $dispatcher->status,
+            ],
+        ], 201);
+    }
+
     public function dispatcherStore(Request $request): RedirectResponse
     {
         $validated = $request->validate([

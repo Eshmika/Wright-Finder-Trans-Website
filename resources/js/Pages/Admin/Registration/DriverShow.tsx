@@ -36,6 +36,7 @@ interface Props {
     auditLogs: any[];
     authLogs: any[];
     driverLoginUrl: string;
+    suggestedUsername?: string;
     isAdmin: boolean;
     flashSuccess?: string | null;
     generatedUploadLink?: string | null;
@@ -100,6 +101,7 @@ export default function DriverShow({
     auditLogs,
     authLogs,
     driverLoginUrl,
+    suggestedUsername,
     isAdmin,
     flashSuccess,
     generatedUploadLink,
@@ -234,7 +236,7 @@ export default function DriverShow({
 
     const portalForm = useForm({
         action: "create_or_update",
-        username: driver.portal_account?.username || "",
+        username: driver.portal_account?.username || suggestedUsername || "",
         password: "",
     });
 
@@ -1146,26 +1148,29 @@ export default function DriverShow({
 
                                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                                         <div>
-                                            <label className={LABEL_BASE}>Driver Username</label>
+                                            <label className={LABEL_BASE}>Driver Username (Auto: First + Last Initial)</label>
                                             <input
                                                 value={portalForm.data.username}
                                                 onChange={(e) => portalForm.setData("username", e.target.value)}
-                                                placeholder="john.doe"
+                                                placeholder={suggestedUsername || "johnd"}
                                                 className={INPUT_BASE}
                                             />
                                             <div className="text-[10px] text-slate-400 mt-1">
-                                                Invitation emails go to <strong>{driver.email}</strong>
+                                                Auto-filled as <strong>{suggestedUsername || "first+initial"}</strong> (editable by Admin or Driver). Invites go to <strong>{driver.email}</strong>.
                                             </div>
                                         </div>
                                         <div>
-                                            <label className={LABEL_BASE}>Password (Leave blank to auto-generate)</label>
+                                            <label className={LABEL_BASE}>Password / Temp Numeric Code</label>
                                             <input
                                                 type="text"
                                                 value={portalForm.data.password}
                                                 onChange={(e) => portalForm.setData("password", e.target.value)}
-                                                placeholder="Min 8 chars or leave blank"
+                                                placeholder="Leave blank for auto 8-digit numbers-only temp code"
                                                 className={INPUT_BASE}
                                             />
+                                            <div className="text-[10px] text-slate-400 mt-1">
+                                                Temporary passwords are <strong>numbers only</strong> (auto 8-digit code or 6+ digits).
+                                            </div>
                                         </div>
                                         <div className="space-y-1 text-slate-600 pt-1">
                                             <div>

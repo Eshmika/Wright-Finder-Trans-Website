@@ -69,6 +69,7 @@ Route::middleware(['auth', 'role:admin,dispatcher'])->group(function () {
         Route::post('/registration/wft', [RegistrationController::class, 'wftStore'])->name('registration.wft.store');
         Route::get('/registration/dispatcher', [RegistrationController::class, 'dispatcherCreate'])->name('registration.dispatcher.create');
         Route::post('/registration/dispatcher', [RegistrationController::class, 'dispatcherStore'])->name('registration.dispatcher.store');
+        Route::post('/registration/dispatcher/quick', [RegistrationController::class, 'dispatcherQuickStore'])->name('registration.dispatcher.quick');
 
         // Admin Registration Review & Approval Queue
         Route::get('/registration/reviews', [RegistrationReviewController::class, 'index'])->name('registration.reviews.index');
@@ -158,7 +159,7 @@ Route::prefix('driver')->group(function () {
     });
 });
 
-require __DIR__.'/auth.php';
+require __DIR__ . '/auth.php';
 
 // Creative 404 fallback page
 Route::fallback(function (Request $request) {
