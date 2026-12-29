@@ -1,10 +1,56 @@
 import React from "react";
 
 export const US_STATES = [
-    "AL","AK","AZ","AR","CA","CO","CT","DE","FL","GA","HI","ID","IL","IN","IA",
-    "KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ",
-    "NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT",
-    "VA","WA","WV","WI","WY",
+    "AL",
+    "AK",
+    "AZ",
+    "AR",
+    "CA",
+    "CO",
+    "CT",
+    "DE",
+    "FL",
+    "GA",
+    "HI",
+    "ID",
+    "IL",
+    "IN",
+    "IA",
+    "KS",
+    "KY",
+    "LA",
+    "ME",
+    "MD",
+    "MA",
+    "MI",
+    "MN",
+    "MS",
+    "MO",
+    "MT",
+    "NE",
+    "NV",
+    "NH",
+    "NJ",
+    "NM",
+    "NY",
+    "NC",
+    "ND",
+    "OH",
+    "OK",
+    "OR",
+    "PA",
+    "RI",
+    "SC",
+    "SD",
+    "TN",
+    "TX",
+    "UT",
+    "VT",
+    "VA",
+    "WA",
+    "WV",
+    "WI",
+    "WY",
 ];
 
 export interface FinancialDraft {
@@ -127,14 +173,16 @@ export default function VehicleFormCard({
     onRemove,
 }: VehicleFormCardProps) {
     const supportsTrailer =
-        vehicle.vehicle_type === "Semi Truck" || vehicle.vehicle_type === "Box Truck";
+        vehicle.vehicle_type === "Semi Truck" ||
+        vehicle.vehicle_type === "Box Truck";
 
     const needsTruckFinancials = ["Financed", "Leased", "Rented"].includes(
         vehicle.ownership_type,
     );
 
     const trailerOwnership = vehicle.trailer.ownership_type;
-    const isExternalTrailer = trailerOwnership === "Provided by Another Company";
+    const isExternalTrailer =
+        trailerOwnership === "Provided by Another Company";
     const needsTrailerFinancials = ["Financed", "Leased", "Rented"].includes(
         trailerOwnership,
     );
@@ -178,7 +226,8 @@ export default function VehicleFormCard({
                                 : ""}
                         </div>
                         <div className="text-[10px] text-slate-300">
-                            Unique Vehicle ID (WFT-VH-XXXXX) auto-assigned on save
+                            Unique Vehicle ID (WFT-VH-XXXXX) auto-assigned on
+                            save
                         </div>
                     </div>
                 </div>
@@ -212,17 +261,21 @@ export default function VehicleFormCard({
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                             <div>
                                 <label className={LABEL_BASE}>
-                                    Vehicle Type <span className="text-vivid-red">*</span>
+                                    Vehicle Type{" "}
+                                    <span className="text-vivid-red">*</span>
                                 </label>
                                 <select
                                     value={vehicle.vehicle_type}
                                     onChange={(e) => {
                                         const nextType = e.target.value;
                                         const canTrailer =
-                                            nextType === "Semi Truck" || nextType === "Box Truck";
+                                            nextType === "Semi Truck" ||
+                                            nextType === "Box Truck";
                                         onChange({
                                             vehicle_type: nextType,
-                                            has_trailer: canTrailer ? vehicle.has_trailer : false,
+                                            has_trailer: canTrailer
+                                                ? vehicle.has_trailer
+                                                : false,
                                         });
                                     }}
                                     className={INPUT_BASE}
@@ -237,7 +290,8 @@ export default function VehicleFormCard({
 
                             <div>
                                 <label className={LABEL_BASE}>
-                                    Year <span className="text-vivid-red">*</span>
+                                    Year{" "}
+                                    <span className="text-vivid-red">*</span>
                                 </label>
                                 <input
                                     type="number"
@@ -245,18 +299,26 @@ export default function VehicleFormCard({
                                     max={2035}
                                     required
                                     value={vehicle.year}
-                                    onChange={(e) => onChange({ year: e.target.value })}
+                                    onChange={(e) =>
+                                        onChange({ year: e.target.value })
+                                    }
                                     placeholder="2022"
                                     className={INPUT_BASE}
                                 />
                             </div>
 
                             <div>
-                                <label className={LABEL_BASE}>Unit # (Optional)</label>
+                                <label className={LABEL_BASE}>
+                                    Unit # (Optional)
+                                </label>
                                 <input
                                     type="text"
                                     value={vehicle.unit_number}
-                                    onChange={(e) => onChange({ unit_number: e.target.value })}
+                                    onChange={(e) =>
+                                        onChange({
+                                            unit_number: e.target.value,
+                                        })
+                                    }
                                     placeholder="e.g. Truck #101"
                                     className={INPUT_BASE}
                                 />
@@ -264,13 +326,16 @@ export default function VehicleFormCard({
 
                             <div>
                                 <label className={LABEL_BASE}>
-                                    Make <span className="text-vivid-red">*</span>
+                                    Make{" "}
+                                    <span className="text-vivid-red">*</span>
                                 </label>
                                 <input
                                     type="text"
                                     required
                                     value={vehicle.make}
-                                    onChange={(e) => onChange({ make: e.target.value })}
+                                    onChange={(e) =>
+                                        onChange({ make: e.target.value })
+                                    }
                                     placeholder="e.g. Freightliner"
                                     className={INPUT_BASE}
                                 />
@@ -278,28 +343,30 @@ export default function VehicleFormCard({
 
                             <div>
                                 <label className={LABEL_BASE}>
-                                    Model <span className="text-vivid-red">*</span>
+                                    Model{" "}
+                                    <span className="text-vivid-red">*</span>
                                 </label>
                                 <input
                                     type="text"
                                     required
                                     value={vehicle.model}
-                                    onChange={(e) => onChange({ model: e.target.value })}
+                                    onChange={(e) =>
+                                        onChange({ model: e.target.value })
+                                    }
                                     placeholder="e.g. Cascadia"
                                     className={INPUT_BASE}
                                 />
                             </div>
 
                             <div>
-                                <label className={LABEL_BASE}>
-                                    VIN <span className="text-vivid-red">*</span>
-                                </label>
+                                <label className={LABEL_BASE}>VIN</label>
                                 <input
                                     type="text"
-                                    required
                                     value={vehicle.vin}
                                     onChange={(e) =>
-                                        onChange({ vin: e.target.value.toUpperCase() })
+                                        onChange({
+                                            vin: e.target.value.toUpperCase(),
+                                        })
                                     }
                                     placeholder="1FUJGLDR2NL123456"
                                     className={`${INPUT_BASE} uppercase`}
@@ -308,14 +375,18 @@ export default function VehicleFormCard({
 
                             <div>
                                 <label className={LABEL_BASE}>
-                                    License Plate <span className="text-vivid-red">*</span>
+                                    License Plate{" "}
+                                    <span className="text-vivid-red">*</span>
                                 </label>
                                 <input
                                     type="text"
                                     required
                                     value={vehicle.license_plate}
                                     onChange={(e) =>
-                                        onChange({ license_plate: e.target.value.toUpperCase() })
+                                        onChange({
+                                            license_plate:
+                                                e.target.value.toUpperCase(),
+                                        })
                                     }
                                     placeholder="ABC1234"
                                     className={`${INPUT_BASE} uppercase`}
@@ -324,12 +395,15 @@ export default function VehicleFormCard({
 
                             <div>
                                 <label className={LABEL_BASE}>
-                                    Registration State <span className="text-vivid-red">*</span>
+                                    Registration State{" "}
+                                    <span className="text-vivid-red">*</span>
                                 </label>
                                 <select
                                     value={vehicle.registration_state}
                                     onChange={(e) =>
-                                        onChange({ registration_state: e.target.value })
+                                        onChange({
+                                            registration_state: e.target.value,
+                                        })
                                     }
                                     className={INPUT_BASE}
                                 >
@@ -343,11 +417,14 @@ export default function VehicleFormCard({
 
                             <div>
                                 <label className={LABEL_BASE}>
-                                    Vehicle Status <span className="text-vivid-red">*</span>
+                                    Vehicle Status{" "}
+                                    <span className="text-vivid-red">*</span>
                                 </label>
                                 <select
                                     value={vehicle.status}
-                                    onChange={(e) => onChange({ status: e.target.value })}
+                                    onChange={(e) =>
+                                        onChange({ status: e.target.value })
+                                    }
                                     className={INPUT_BASE}
                                 >
                                     {vehicleStatuses.map((s) => (
@@ -367,13 +444,15 @@ export default function VehicleFormCard({
                                 Truck Ownership
                             </h4>
                             <p className="text-[10px] text-slate-500">
-                                Tracked independently from trailer ownership and expenses.
+                                Tracked independently from trailer ownership and
+                                expenses.
                             </p>
                         </div>
 
                         <div>
                             <label className={LABEL_BASE}>
-                                Ownership Type <span className="text-vivid-red">*</span>
+                                Ownership Type{" "}
+                                <span className="text-vivid-red">*</span>
                             </label>
                             <select
                                 value={vehicle.ownership_type}
@@ -392,26 +471,36 @@ export default function VehicleFormCard({
 
                         {!needsTruckFinancials ? (
                             <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-3 text-xs text-emerald-800 font-medium">
-                                ✓ Owned (Paid Off): No loan, lease, or rental payment information required.
+                                ✓ Owned (Paid Off): No loan, lease, or rental
+                                payment information required.
                             </div>
                         ) : (
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div className="sm:col-span-2">
                                     <label className={LABEL_BASE}>
                                         {lenderLabel(vehicle.ownership_type)}{" "}
-                                        <span className="text-vivid-red">*</span>
+                                        <span className="text-vivid-red">
+                                            *
+                                        </span>
                                     </label>
                                     <input
                                         type="text"
                                         required
-                                        value={vehicle.financial.lender_or_company}
+                                        value={
+                                            vehicle.financial.lender_or_company
+                                        }
                                         onChange={(e) =>
-                                            updateFinancial({ lender_or_company: e.target.value })
+                                            updateFinancial({
+                                                lender_or_company:
+                                                    e.target.value,
+                                            })
                                         }
                                         placeholder={
-                                            vehicle.ownership_type === "Financed"
+                                            vehicle.ownership_type ===
+                                            "Financed"
                                                 ? "e.g. ABC Financial"
-                                                : vehicle.ownership_type === "Leased"
+                                                : vehicle.ownership_type ===
+                                                    "Leased"
                                                   ? "e.g. Ryder"
                                                   : "e.g. Enterprise"
                                         }
@@ -422,7 +511,9 @@ export default function VehicleFormCard({
                                 <div>
                                     <label className={LABEL_BASE}>
                                         Payment Amount ($){" "}
-                                        <span className="text-vivid-red">*</span>
+                                        <span className="text-vivid-red">
+                                            *
+                                        </span>
                                     </label>
                                     <input
                                         type="number"
@@ -431,7 +522,9 @@ export default function VehicleFormCard({
                                         required
                                         value={vehicle.financial.payment_amount}
                                         onChange={(e) =>
-                                            updateFinancial({ payment_amount: e.target.value })
+                                            updateFinancial({
+                                                payment_amount: e.target.value,
+                                            })
                                         }
                                         placeholder="1600.00"
                                         className={INPUT_BASE}
@@ -439,17 +532,26 @@ export default function VehicleFormCard({
                                 </div>
 
                                 <div>
-                                    <label className={LABEL_BASE}>Frequency *</label>
+                                    <label className={LABEL_BASE}>
+                                        Frequency *
+                                    </label>
                                     <select
-                                        value={vehicle.financial.payment_frequency}
+                                        value={
+                                            vehicle.financial.payment_frequency
+                                        }
                                         onChange={(e) =>
-                                            updateFinancial({ payment_frequency: e.target.value })
+                                            updateFinancial({
+                                                payment_frequency:
+                                                    e.target.value,
+                                            })
                                         }
                                         className={INPUT_BASE}
                                     >
                                         <option value="Monthly">Monthly</option>
                                         <option value="Weekly">Weekly</option>
-                                        <option value="Bi-Weekly">Bi-Weekly</option>
+                                        <option value="Bi-Weekly">
+                                            Bi-Weekly
+                                        </option>
                                     </select>
                                 </div>
 
@@ -457,7 +559,8 @@ export default function VehicleFormCard({
                                     <label className={LABEL_BASE}>
                                         {vehicle.ownership_type === "Financed"
                                             ? "Loan Start Date"
-                                            : vehicle.ownership_type === "Leased"
+                                            : vehicle.ownership_type ===
+                                                "Leased"
                                               ? "Lease Start Date"
                                               : "Rental Start Date"}
                                     </label>
@@ -465,7 +568,9 @@ export default function VehicleFormCard({
                                         type="date"
                                         value={vehicle.financial.start_date}
                                         onChange={(e) =>
-                                            updateFinancial({ start_date: e.target.value })
+                                            updateFinancial({
+                                                start_date: e.target.value,
+                                            })
                                         }
                                         className={INPUT_BASE}
                                     />
@@ -482,20 +587,35 @@ export default function VehicleFormCard({
                                             type="date"
                                             value={vehicle.financial.end_date}
                                             onChange={(e) =>
-                                                updateFinancial({ end_date: e.target.value })
+                                                updateFinancial({
+                                                    end_date: e.target.value,
+                                                })
                                             }
                                             className={INPUT_BASE}
                                         />
                                     </div>
                                 ) : null}
 
-                                <div className={vehicle.ownership_type === "Financed" ? "" : "sm:col-span-2"}>
-                                    <label className={LABEL_BASE}>Payment Due Date</label>
+                                <div
+                                    className={
+                                        vehicle.ownership_type === "Financed"
+                                            ? ""
+                                            : "sm:col-span-2"
+                                    }
+                                >
+                                    <label className={LABEL_BASE}>
+                                        Payment Due Date
+                                    </label>
                                     <input
                                         type="date"
-                                        value={vehicle.financial.payment_due_date}
+                                        value={
+                                            vehicle.financial.payment_due_date
+                                        }
                                         onChange={(e) =>
-                                            updateFinancial({ payment_due_date: e.target.value })
+                                            updateFinancial({
+                                                payment_due_date:
+                                                    e.target.value,
+                                            })
                                         }
                                         className={INPUT_BASE}
                                     />
@@ -514,16 +634,20 @@ export default function VehicleFormCard({
                                     type="checkbox"
                                     checked={vehicle.has_trailer}
                                     onChange={(e) =>
-                                        onChange({ has_trailer: e.target.checked })
+                                        onChange({
+                                            has_trailer: e.target.checked,
+                                        })
                                     }
                                     className="w-4 h-4 rounded border-slate-300 text-vivid-red focus:ring-vivid-red"
                                 />
                                 <span className="text-xs font-extrabold text-dark-blue">
-                                    This vehicle has a trailer (Optional — Semi Truck &amp; Box Truck)
+                                    This vehicle has a trailer (Optional — Semi
+                                    Truck &amp; Box Truck)
                                 </span>
                             </label>
                             <span className="text-[10px] font-bold text-slate-500">
-                                Separate Trailer Record &amp; Auto Unique ID (WFT-TR-XXXXX)
+                                Separate Trailer Record &amp; Auto Unique ID
+                                (WFT-TR-XXXXX)
                             </span>
                         </div>
 
@@ -531,63 +655,84 @@ export default function VehicleFormCard({
                             <div className="p-4 sm:p-5 bg-white space-y-5">
                                 <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
                                     <div>
-                                        <label className={LABEL_BASE}>Trailer Year</label>
+                                        <label className={LABEL_BASE}>
+                                            Trailer Year
+                                        </label>
                                         <input
                                             type="number"
                                             min={1980}
                                             max={2035}
                                             value={vehicle.trailer.year}
                                             onChange={(e) =>
-                                                updateTrailer({ year: e.target.value })
+                                                updateTrailer({
+                                                    year: e.target.value,
+                                                })
                                             }
                                             placeholder="2021"
                                             className={INPUT_BASE}
                                         />
                                     </div>
                                     <div>
-                                        <label className={LABEL_BASE}>Trailer Make</label>
+                                        <label className={LABEL_BASE}>
+                                            Trailer Make
+                                        </label>
                                         <input
                                             type="text"
                                             value={vehicle.trailer.make}
                                             onChange={(e) =>
-                                                updateTrailer({ make: e.target.value })
+                                                updateTrailer({
+                                                    make: e.target.value,
+                                                })
                                             }
                                             placeholder="Great Dane"
                                             className={INPUT_BASE}
                                         />
                                     </div>
                                     <div>
-                                        <label className={LABEL_BASE}>Trailer Model</label>
+                                        <label className={LABEL_BASE}>
+                                            Trailer Model
+                                        </label>
                                         <input
                                             type="text"
                                             value={vehicle.trailer.model}
                                             onChange={(e) =>
-                                                updateTrailer({ model: e.target.value })
+                                                updateTrailer({
+                                                    model: e.target.value,
+                                                })
                                             }
                                             placeholder="53' Dry Van / Reefer"
                                             className={INPUT_BASE}
                                         />
                                     </div>
                                     <div>
-                                        <label className={LABEL_BASE}>Trailer VIN</label>
+                                        <label className={LABEL_BASE}>
+                                            Trailer VIN
+                                        </label>
                                         <input
                                             type="text"
                                             value={vehicle.trailer.vin}
                                             onChange={(e) =>
-                                                updateTrailer({ vin: e.target.value.toUpperCase() })
+                                                updateTrailer({
+                                                    vin: e.target.value.toUpperCase(),
+                                                })
                                             }
                                             placeholder="1GRAA0621M..."
                                             className={`${INPUT_BASE} uppercase`}
                                         />
                                     </div>
                                     <div>
-                                        <label className={LABEL_BASE}>License Plate</label>
+                                        <label className={LABEL_BASE}>
+                                            License Plate
+                                        </label>
                                         <input
                                             type="text"
-                                            value={vehicle.trailer.license_plate}
+                                            value={
+                                                vehicle.trailer.license_plate
+                                            }
                                             onChange={(e) =>
                                                 updateTrailer({
-                                                    license_plate: e.target.value.toUpperCase(),
+                                                    license_plate:
+                                                        e.target.value.toUpperCase(),
                                                 })
                                             }
                                             placeholder="TR5678"
@@ -595,13 +740,19 @@ export default function VehicleFormCard({
                                         />
                                     </div>
                                     <div>
-                                        <label className={LABEL_BASE}>Trailer Ref ID</label>
+                                        <label className={LABEL_BASE}>
+                                            Trailer Ref ID
+                                        </label>
                                         <input
                                             type="text"
-                                            value={vehicle.trailer.trailer_reference_id}
+                                            value={
+                                                vehicle.trailer
+                                                    .trailer_reference_id
+                                            }
                                             onChange={(e) =>
                                                 updateTrailer({
-                                                    trailer_reference_id: e.target.value,
+                                                    trailer_reference_id:
+                                                        e.target.value,
                                                 })
                                             }
                                             placeholder="TR-001"
@@ -615,29 +766,47 @@ export default function VehicleFormCard({
                                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
                                         <div className="sm:col-span-2">
                                             <label className={LABEL_BASE}>
-                                                Trailer Ownership (Independent of Truck){" "}
-                                                <span className="text-vivid-red">*</span>
+                                                Trailer Ownership (Independent
+                                                of Truck){" "}
+                                                <span className="text-vivid-red">
+                                                    *
+                                                </span>
                                             </label>
                                             <select
-                                                value={vehicle.trailer.ownership_type}
+                                                value={
+                                                    vehicle.trailer
+                                                        .ownership_type
+                                                }
                                                 onChange={(e) =>
-                                                    updateTrailer({ ownership_type: e.target.value })
+                                                    updateTrailer({
+                                                        ownership_type:
+                                                            e.target.value,
+                                                    })
                                                 }
                                                 className={INPUT_BASE}
                                             >
-                                                {trailerOwnershipTypes.map((ot) => (
-                                                    <option key={ot} value={ot}>
-                                                        {ot}
-                                                    </option>
-                                                ))}
+                                                {trailerOwnershipTypes.map(
+                                                    (ot) => (
+                                                        <option
+                                                            key={ot}
+                                                            value={ot}
+                                                        >
+                                                            {ot}
+                                                        </option>
+                                                    ),
+                                                )}
                                             </select>
                                         </div>
                                         <div>
-                                            <label className={LABEL_BASE}>Trailer Status</label>
+                                            <label className={LABEL_BASE}>
+                                                Trailer Status
+                                            </label>
                                             <select
                                                 value={vehicle.trailer.status}
                                                 onChange={(e) =>
-                                                    updateTrailer({ status: e.target.value })
+                                                    updateTrailer({
+                                                        status: e.target.value,
+                                                    })
                                                 }
                                                 className={INPUT_BASE}
                                             >
@@ -650,9 +819,12 @@ export default function VehicleFormCard({
                                         </div>
                                     </div>
 
-                                    {trailerOwnership === "Owned (Paid Off)" && (
+                                    {trailerOwnership ===
+                                        "Owned (Paid Off)" && (
                                         <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs text-emerald-800 font-medium">
-                                            ✓ Owned Trailer (Paid Off): No trailer loan or lease payment required.
+                                            ✓ Owned Trailer (Paid Off): No
+                                            trailer loan or lease payment
+                                            required.
                                         </div>
                                     )}
 
@@ -660,16 +832,25 @@ export default function VehicleFormCard({
                                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                                             <div>
                                                 <label className={LABEL_BASE}>
-                                                    {lenderLabel(trailerOwnership)}{" "}
-                                                    <span className="text-vivid-red">*</span>
+                                                    {lenderLabel(
+                                                        trailerOwnership,
+                                                    )}{" "}
+                                                    <span className="text-vivid-red">
+                                                        *
+                                                    </span>
                                                 </label>
                                                 <input
                                                     type="text"
                                                     required
-                                                    value={vehicle.trailer.financial.lender_or_company}
+                                                    value={
+                                                        vehicle.trailer
+                                                            .financial
+                                                            .lender_or_company
+                                                    }
                                                     onChange={(e) =>
                                                         updateTrailerFinancial({
-                                                            lender_or_company: e.target.value,
+                                                            lender_or_company:
+                                                                e.target.value,
                                                         })
                                                     }
                                                     placeholder="e.g. ABC Trailer Finance / Penske"
@@ -679,17 +860,24 @@ export default function VehicleFormCard({
                                             <div>
                                                 <label className={LABEL_BASE}>
                                                     Payment Amount ($){" "}
-                                                    <span className="text-vivid-red">*</span>
+                                                    <span className="text-vivid-red">
+                                                        *
+                                                    </span>
                                                 </label>
                                                 <input
                                                     type="number"
                                                     step="0.01"
                                                     min="0"
                                                     required
-                                                    value={vehicle.trailer.financial.payment_amount}
+                                                    value={
+                                                        vehicle.trailer
+                                                            .financial
+                                                            .payment_amount
+                                                    }
                                                     onChange={(e) =>
                                                         updateTrailerFinancial({
-                                                            payment_amount: e.target.value,
+                                                            payment_amount:
+                                                                e.target.value,
                                                         })
                                                     }
                                                     placeholder="800.00"
@@ -697,57 +885,97 @@ export default function VehicleFormCard({
                                                 />
                                             </div>
                                             <div>
-                                                <label className={LABEL_BASE}>Frequency *</label>
+                                                <label className={LABEL_BASE}>
+                                                    Frequency *
+                                                </label>
                                                 <select
-                                                    value={vehicle.trailer.financial.payment_frequency}
+                                                    value={
+                                                        vehicle.trailer
+                                                            .financial
+                                                            .payment_frequency
+                                                    }
                                                     onChange={(e) =>
                                                         updateTrailerFinancial({
-                                                            payment_frequency: e.target.value,
+                                                            payment_frequency:
+                                                                e.target.value,
                                                         })
                                                     }
                                                     className={INPUT_BASE}
                                                 >
-                                                    <option value="Monthly">Monthly</option>
-                                                    <option value="Weekly">Weekly</option>
-                                                    <option value="Bi-Weekly">Bi-Weekly</option>
+                                                    <option value="Monthly">
+                                                        Monthly
+                                                    </option>
+                                                    <option value="Weekly">
+                                                        Weekly
+                                                    </option>
+                                                    <option value="Bi-Weekly">
+                                                        Bi-Weekly
+                                                    </option>
                                                 </select>
                                             </div>
                                             <div>
-                                                <label className={LABEL_BASE}>Start Date</label>
+                                                <label className={LABEL_BASE}>
+                                                    Start Date
+                                                </label>
                                                 <input
                                                     type="date"
-                                                    value={vehicle.trailer.financial.start_date}
+                                                    value={
+                                                        vehicle.trailer
+                                                            .financial
+                                                            .start_date
+                                                    }
                                                     onChange={(e) =>
                                                         updateTrailerFinancial({
-                                                            start_date: e.target.value,
+                                                            start_date:
+                                                                e.target.value,
                                                         })
                                                     }
                                                     className={INPUT_BASE}
                                                 />
                                             </div>
-                                            {trailerOwnership !== "Financed" && (
+                                            {trailerOwnership !==
+                                                "Financed" && (
                                                 <div>
-                                                    <label className={LABEL_BASE}>End Date</label>
+                                                    <label
+                                                        className={LABEL_BASE}
+                                                    >
+                                                        End Date
+                                                    </label>
                                                     <input
                                                         type="date"
-                                                        value={vehicle.trailer.financial.end_date}
+                                                        value={
+                                                            vehicle.trailer
+                                                                .financial
+                                                                .end_date
+                                                        }
                                                         onChange={(e) =>
-                                                            updateTrailerFinancial({
-                                                                end_date: e.target.value,
-                                                            })
+                                                            updateTrailerFinancial(
+                                                                {
+                                                                    end_date:
+                                                                        e.target
+                                                                            .value,
+                                                                },
+                                                            )
                                                         }
                                                         className={INPUT_BASE}
                                                     />
                                                 </div>
                                             )}
                                             <div>
-                                                <label className={LABEL_BASE}>Payment Due Date</label>
+                                                <label className={LABEL_BASE}>
+                                                    Payment Due Date
+                                                </label>
                                                 <input
                                                     type="date"
-                                                    value={vehicle.trailer.financial.payment_due_date}
+                                                    value={
+                                                        vehicle.trailer
+                                                            .financial
+                                                            .payment_due_date
+                                                    }
                                                     onChange={(e) =>
                                                         updateTrailerFinancial({
-                                                            payment_due_date: e.target.value,
+                                                            payment_due_date:
+                                                                e.target.value,
                                                         })
                                                     }
                                                     className={INPUT_BASE}
@@ -759,21 +987,38 @@ export default function VehicleFormCard({
                                     {isExternalTrailer && (
                                         <div className="space-y-3.5">
                                             <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900 font-medium">
-                                                <strong>External Provider Trailer:</strong> Trailers provided by another company (e.g., Amazon) are tracked separately with pickup/return details and are <strong>never</strong> recorded as WFT-owned assets or loans.
+                                                <strong>
+                                                    External Provider Trailer:
+                                                </strong>{" "}
+                                                Trailers provided by another
+                                                company (e.g., Amazon) are
+                                                tracked separately with
+                                                pickup/return details and are{" "}
+                                                <strong>never</strong> recorded
+                                                as WFT-owned assets or loans.
                                             </div>
                                             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                                                 <div>
-                                                    <label className={LABEL_BASE}>
+                                                    <label
+                                                        className={LABEL_BASE}
+                                                    >
                                                         Provider Company Name{" "}
-                                                        <span className="text-vivid-red">*</span>
+                                                        <span className="text-vivid-red">
+                                                            *
+                                                        </span>
                                                     </label>
                                                     <input
                                                         type="text"
                                                         required
-                                                        value={vehicle.trailer.provider_name}
+                                                        value={
+                                                            vehicle.trailer
+                                                                .provider_name
+                                                        }
                                                         onChange={(e) =>
                                                             updateTrailer({
-                                                                provider_name: e.target.value,
+                                                                provider_name:
+                                                                    e.target
+                                                                        .value,
                                                             })
                                                         }
                                                         placeholder="e.g. Amazon"
@@ -781,17 +1026,26 @@ export default function VehicleFormCard({
                                                     />
                                                 </div>
                                                 <div>
-                                                    <label className={LABEL_BASE}>
+                                                    <label
+                                                        className={LABEL_BASE}
+                                                    >
                                                         Provider Trailer ID{" "}
-                                                        <span className="text-vivid-red">*</span>
+                                                        <span className="text-vivid-red">
+                                                            *
+                                                        </span>
                                                     </label>
                                                     <input
                                                         type="text"
                                                         required
-                                                        value={vehicle.trailer.provider_trailer_id}
+                                                        value={
+                                                            vehicle.trailer
+                                                                .provider_trailer_id
+                                                        }
                                                         onChange={(e) =>
                                                             updateTrailer({
-                                                                provider_trailer_id: e.target.value,
+                                                                provider_trailer_id:
+                                                                    e.target
+                                                                        .value,
                                                             })
                                                         }
                                                         placeholder="e.g. AMZ-7845"
@@ -799,18 +1053,22 @@ export default function VehicleFormCard({
                                                     />
                                                 </div>
                                                 <div>
-                                                    <label className={LABEL_BASE}>
+                                                    <label
+                                                        className={LABEL_BASE}
+                                                    >
                                                         Reference / Agreement #
                                                     </label>
                                                     <input
                                                         type="text"
                                                         value={
-                                                            vehicle.trailer.provider_reference_number
+                                                            vehicle.trailer
+                                                                .provider_reference_number
                                                         }
                                                         onChange={(e) =>
                                                             updateTrailer({
                                                                 provider_reference_number:
-                                                                    e.target.value,
+                                                                    e.target
+                                                                        .value,
                                                             })
                                                         }
                                                         placeholder="e.g. REF-12345"
@@ -818,43 +1076,66 @@ export default function VehicleFormCard({
                                                     />
                                                 </div>
                                                 <div>
-                                                    <label className={LABEL_BASE}>Pickup Date</label>
+                                                    <label
+                                                        className={LABEL_BASE}
+                                                    >
+                                                        Pickup Date
+                                                    </label>
                                                     <input
                                                         type="date"
-                                                        value={vehicle.trailer.pickup_date}
+                                                        value={
+                                                            vehicle.trailer
+                                                                .pickup_date
+                                                        }
                                                         onChange={(e) =>
                                                             updateTrailer({
-                                                                pickup_date: e.target.value,
+                                                                pickup_date:
+                                                                    e.target
+                                                                        .value,
                                                             })
                                                         }
                                                         className={INPUT_BASE}
                                                     />
                                                 </div>
                                                 <div>
-                                                    <label className={LABEL_BASE}>
+                                                    <label
+                                                        className={LABEL_BASE}
+                                                    >
                                                         Return Date (Optional)
                                                     </label>
                                                     <input
                                                         type="date"
-                                                        value={vehicle.trailer.return_date}
+                                                        value={
+                                                            vehicle.trailer
+                                                                .return_date
+                                                        }
                                                         onChange={(e) =>
                                                             updateTrailer({
-                                                                return_date: e.target.value,
+                                                                return_date:
+                                                                    e.target
+                                                                        .value,
                                                             })
                                                         }
                                                         className={INPUT_BASE}
                                                     />
                                                 </div>
                                                 <div>
-                                                    <label className={LABEL_BASE}>
+                                                    <label
+                                                        className={LABEL_BASE}
+                                                    >
                                                         Pickup / Return Notes
                                                     </label>
                                                     <input
                                                         type="text"
-                                                        value={vehicle.trailer.pickup_return_notes}
+                                                        value={
+                                                            vehicle.trailer
+                                                                .pickup_return_notes
+                                                        }
                                                         onChange={(e) =>
                                                             updateTrailer({
-                                                                pickup_return_notes: e.target.value,
+                                                                pickup_return_notes:
+                                                                    e.target
+                                                                        .value,
                                                             })
                                                         }
                                                         placeholder="Yard / facility location..."
