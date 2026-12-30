@@ -454,7 +454,7 @@ export default function BusinessRegistration({
                             <div>
                                 <h3 className="text-sm font-bold text-white">Business Information</h3>
                                 <p className="text-[11px] text-white/75">
-                                    Saved as one unique company profile (WFT-CO-XXXXX). Duplicate USDOT numbers are automatically prevented.
+                                    Saved as one unique company profile (WFT-XXXX). Duplicate USDOT numbers are automatically prevented.
                                 </p>
                             </div>
                             <span className="text-[11px] font-bold px-3 py-1 rounded-full bg-white/15 text-white">
