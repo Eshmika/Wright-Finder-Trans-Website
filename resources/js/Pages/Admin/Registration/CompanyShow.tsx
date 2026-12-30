@@ -277,7 +277,7 @@ export default function CompanyShow({
                                 {agreement ? (
                                     <>
                                         <div>Dispatching: <strong>{agreement.dispatching_enabled ? `${agreement.dispatching_rate_amount || "TBD"} (${agreement.dispatching_pricing_type === "percentage" ? "%" : "$"} / ${agreement.dispatching_billing_frequency})` : "Not selected"}</strong></div>
-                                        <div>Business Mgmt: <strong>{agreement.business_mgmt_enabled ? `$${agreement.business_mgmt_rate_amount || "TBD"} (${agreement.business_mgmt_billing_frequency})` : "Not selected"}</strong></div>
+                                        <div>Business Mgmt: <strong>{agreement.business_mgmt_enabled ? `${agreement.business_mgmt_rate_amount || "TBD"} (${agreement.business_mgmt_pricing_type === "percentage" ? "%" : "$"} / ${agreement.business_mgmt_billing_frequency})` : "Not selected"}</strong></div>
                                         <div>Payment Methods: <strong>{(agreement.payment_methods || []).join(", ") || "—"}</strong></div>
                                         {agreement.agreement_google_drive_url && (
                                             <a href={agreement.agreement_google_drive_url} target="_blank" rel="noreferrer" className="text-dark-blue underline font-bold block pt-1">

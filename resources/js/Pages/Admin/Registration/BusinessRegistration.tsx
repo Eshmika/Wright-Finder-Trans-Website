@@ -1423,7 +1423,7 @@ export default function BusinessRegistration({
                                             <div>Dispatching: <strong>{data.payment_options.dispatching_rate_amount || "TBD"}</strong> ({data.payment_options.dispatching_pricing_type === "percentage" ? "%" : "$"} / {data.payment_options.dispatching_billing_frequency})</div>
                                         )}
                                         {data.payment_options.business_mgmt_enabled && (
-                                            <div>Business Mgmt: <strong>${data.payment_options.business_mgmt_rate_amount || "TBD"}</strong> ({data.payment_options.business_mgmt_billing_frequency})</div>
+                                            <div>Business Mgmt: <strong>{data.payment_options.business_mgmt_rate_amount || "TBD"}</strong> ({data.payment_options.business_mgmt_pricing_type === "percentage" ? "%" : "$"} / {data.payment_options.business_mgmt_billing_frequency})</div>
                                         )}
                                         {!data.payment_options.dispatching_enabled && !data.payment_options.business_mgmt_enabled && (
                                             <span className="text-slate-400">No WFT services selected yet</span>

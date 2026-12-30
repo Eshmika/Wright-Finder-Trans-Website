@@ -17,7 +17,7 @@ export interface PaymentOptionsDraft {
     dispatching_invoice_due_date: string;
 
     business_mgmt_enabled: boolean;
-    business_mgmt_pricing_type: "flat_fee" | "agreed_pricing";
+    business_mgmt_pricing_type: "percentage" | "flat_fee" | "agreed_pricing";
     business_mgmt_rate_amount: string;
     business_mgmt_billing_frequency: string;
     business_mgmt_due_date_mode: "set_now" | "first_load";
@@ -606,7 +606,24 @@ export default function PaymentOptionsPanel({
 
                             {value.business_mgmt_enabled && (
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-200">
-                                    <div className="sm:col-span-2 flex items-center gap-4 text-xs">
+                                    <div className="sm:col-span-2 flex flex-wrap items-center gap-4 text-xs">
+                                        <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold text-slate-700">
+                                            <input
+                                                type="radio"
+                                                checked={
+                                                    value.business_mgmt_pricing_type ===
+                                                    "percentage"
+                                                }
+                                                onChange={() =>
+                                                    patch({
+                                                        business_mgmt_pricing_type:
+                                                            "percentage",
+                                                    })
+                                                }
+                                                className="text-vivid-red focus:ring-vivid-red"
+                                            />
+                                            <span>Percentage (%)</span>
+                                        </label>
                                         <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold text-slate-700">
                                             <input
                                                 type="radio"
@@ -622,7 +639,7 @@ export default function PaymentOptionsPanel({
                                                 }
                                                 className="text-vivid-red focus:ring-vivid-red"
                                             />
-                                            <span>Flat Fee</span>
+                                            <span>Flat Fee ($)</span>
                                         </label>
                                         <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold text-slate-700">
                                             <input
@@ -645,7 +662,10 @@ export default function PaymentOptionsPanel({
 
                                     <div>
                                         <label className={LABEL_BASE}>
-                                            Amount ($)
+                                            {value.business_mgmt_pricing_type ===
+                                            "percentage"
+                                                ? "Rate (%)"
+                                                : "Amount ($)"}
                                         </label>
                                         <input
                                             type="number"
@@ -660,7 +680,12 @@ export default function PaymentOptionsPanel({
                                                         e.target.value,
                                                 })
                                             }
-                                            placeholder="e.g. 250.00"
+                                            placeholder={
+                                                value.business_mgmt_pricing_type ===
+                                                "percentage"
+                                                    ? "e.g. 10"
+                                                    : "e.g. 250.00"
+                                            }
                                             className={INPUT_BASE}
                                         />
                                     </div>
