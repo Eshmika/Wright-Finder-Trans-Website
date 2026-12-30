@@ -168,16 +168,26 @@ class DriverController extends Controller
      */
     public function update(Request $request, Driver $driver): RedirectResponse
     {
+        $tenDigitPhoneRule = function (string $attribute, mixed $value, \Closure $fail) {
+            if ($value === null || trim((string) $value) === '') {
+                return;
+            }
+            $digits = preg_replace('/\D+/', '', (string) $value);
+            if (strlen($digits) !== 10) {
+                $fail('The phone number must contain exactly 10 digits.');
+            }
+        };
+
         $validated = $request->validate([
             'full_legal_name' => ['required', 'string', 'max:255'],
             'date_of_birth' => ['required', 'date'],
             'hire_date' => ['nullable', 'date'],
-            'phone' => ['required', 'string', 'max:40'],
+            'phone' => ['required', 'string', 'max:40', $tenDigitPhoneRule],
             'email' => ['required', 'email', 'max:255', Rule::unique('drivers', 'email')->ignore($driver->id)],
             'address' => ['required', 'string', 'max:1000'],
             'emergency_contact_name' => ['nullable', 'string', 'max:255'],
             'emergency_contact_relationship' => ['nullable', 'string', 'max:80'],
-            'emergency_contact_phone' => ['nullable', 'string', 'max:40'],
+            'emergency_contact_phone' => ['nullable', 'string', 'max:40', $tenDigitPhoneRule],
             'license_number' => ['required', 'string', 'max:80'],
             'license_state' => ['required', 'string', 'max:20'],
             'license_category' => ['required', Rule::in(['CDL', 'Driver License'])],
