@@ -10,6 +10,7 @@ use App\Http\Controllers\Admin\RegistrationReviewController;
 use App\Http\Controllers\Admin\VehicleController;
 use App\Http\Controllers\Auth\ForcePasswordChangeController;
 use App\Http\Controllers\Driver\DriverAuthController;
+use App\Http\Controllers\Driver\DriverPasswordResetController;
 use App\Http\Controllers\Driver\DriverPortalController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PublicUpload\DocumentUploadController;
@@ -155,6 +156,10 @@ Route::middleware(['auth', 'role:admin,dispatcher'])->group(function () {
 Route::prefix('driver')->group(function () {
     Route::get('/login', [DriverAuthController::class, 'showLogin'])->name('driver.login');
     Route::post('/login', [DriverAuthController::class, 'login'])->name('driver.login.store');
+    Route::get('/forgot-password', [DriverPasswordResetController::class, 'showForgot'])->name('driver.password.request');
+    Route::post('/forgot-password', [DriverPasswordResetController::class, 'sendResetLink'])->name('driver.password.email');
+    Route::get('/reset-password/{token}', [DriverPasswordResetController::class, 'showReset'])->name('driver.password.reset');
+    Route::post('/reset-password', [DriverPasswordResetController::class, 'reset'])->name('driver.password.store');
 
     Route::middleware('driver.auth')->group(function () {
         Route::get('/change-password', [DriverAuthController::class, 'showForcePasswordChange'])

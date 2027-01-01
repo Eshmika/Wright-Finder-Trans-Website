@@ -188,7 +188,7 @@ export default function Login({
                         />
                     </div>
 
-                    <div className="flex items-center">
+                    <div className="flex items-center justify-between">
                         <label className="inline-flex cursor-pointer items-center gap-2.5">
                             <input
                                 type="checkbox"
@@ -203,6 +203,13 @@ export default function Login({
                                 Remember me
                             </span>
                         </label>
+
+                        <Link
+                            href={route("password.request")}
+                            className="text-xs font-semibold text-red-400 transition hover:text-red-300 hover:underline"
+                        >
+                            Forgot password?
+                        </Link>
                     </div>
 
                     <button
