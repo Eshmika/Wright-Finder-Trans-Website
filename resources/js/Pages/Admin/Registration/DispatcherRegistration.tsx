@@ -269,7 +269,7 @@ export default function DispatcherRegistration({
                             )}
                         </h2>
                         <p className="text-xs text-slate-500 mt-0.5">
-                            Create a unique Dispatcher profile (WFT-DP-XXXXX) with separate payment agreement, fleet assignments, and Admin-controlled permissions.
+                            Create a unique Dispatcher profile (Dsp-XXXX) with separate payment agreement, fleet assignments, and Admin-controlled permissions.
                         </p>
                     </div>
 
@@ -915,7 +915,7 @@ export default function DispatcherRegistration({
                                             Create Dispatcher Portal Login Account
                                         </div>
                                         <div className="text-slate-600 mt-0.5">
-                                            A unique Dispatcher ID (WFT-DP-XXXXX) will be generated and linked to a dispatcher login account with the permissions above.
+                                            A unique Dispatcher ID (Dsp-XXXX) will be generated and linked to a dispatcher login account with the permissions above.
                                         </div>
                                     </div>
                                 </label>

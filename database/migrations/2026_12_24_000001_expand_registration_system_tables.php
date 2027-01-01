@@ -226,7 +226,7 @@ return new class extends Migration
             });
         }
 
-        // 11. Dispatchers (unique profile with WFT-DP-XXXXX ID)
+        // 11. Dispatchers (unique profile with Dsp-XXXX ID)
         if (! Schema::hasTable('dispatchers')) {
             Schema::create('dispatchers', function (Blueprint $table) {
                 $table->id();

@@ -27,11 +27,27 @@ class Company extends Model
         'legal_name',
         'dba_name',
         'email',
+        'secondary_email',
+        'owner_email',
         'phone',
+        'owner_phone',
+        'manager_phone',
+        'fax_number',
         'address',
+        'mailing_address',
         'owner_full_name',
+        'owners',
         'usdot_number',
         'mc_number',
+        'kyu_number',
+        'ff_number',
+        'ein_number',
+        'scac_code',
+        'ucr_number',
+        'ifta_number',
+        'additional_numbers',
+        'bank_accounts',
+        'factoring_info',
         'logo_file_name',
         'logo_google_drive_file_id',
         'logo_google_drive_url',
@@ -47,6 +63,10 @@ class Company extends Model
     protected $casts = [
         'is_wft_company' => 'boolean',
         'approved_at' => 'datetime',
+        'owners' => 'array',
+        'additional_numbers' => 'array',
+        'bank_accounts' => 'array',
+        'factoring_info' => 'array',
     ];
 
     protected static function booted(): void
@@ -61,7 +81,7 @@ class Company extends Model
     public static function generateUid(): string
     {
         do {
-            $uid = 'WFT-'.random_int(1000, 9999);
+            $uid = 'WFT-' . random_int(1000, 9999);
         } while (self::where('company_uid', $uid)->exists());
 
         return $uid;

@@ -1156,7 +1156,7 @@ export default function WftRegistration({
                                     <div>
                                         <span className="text-[10px] font-bold uppercase text-slate-400 block">WFT Service Fees</span>
                                         {data.payment_options.dispatching_enabled && <div>Dispatching: <strong>{data.payment_options.dispatching_rate_amount || "TBD"}</strong> ({data.payment_options.dispatching_billing_frequency})</div>}
-                                        {data.payment_options.business_mgmt_enabled && <div>Business Mgmt: <strong>${data.payment_options.business_mgmt_rate_amount || "TBD"}</strong> ({data.payment_options.business_mgmt_billing_frequency})</div>}
+                                        {data.payment_options.business_mgmt_enabled && <div>Business Mgmt: <strong>{data.payment_options.business_mgmt_rate_amount || "TBD"}</strong> ({data.payment_options.business_mgmt_pricing_type === "percentage" ? "%" : "$"} / {data.payment_options.business_mgmt_billing_frequency})</div>}
                                     </div>
                                     <div>
                                         <span className="text-[10px] font-bold uppercase text-slate-400 block">Payment Methods &amp; Agreement</span>

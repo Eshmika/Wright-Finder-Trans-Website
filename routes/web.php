@@ -51,6 +51,7 @@ Route::get('/dashboard', function (Request $request) {
 Route::middleware(['auth', 'role:admin,dispatcher'])->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::post('/profile/wft-company', [ProfileController::class, 'updateWftCompany'])->name('profile.wft-company.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
     Route::prefix('admin')->name('admin.')->group(function () {

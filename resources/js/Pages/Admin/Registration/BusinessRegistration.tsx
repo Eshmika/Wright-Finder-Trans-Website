@@ -454,7 +454,7 @@ export default function BusinessRegistration({
                             <div>
                                 <h3 className="text-sm font-bold text-white">Business Information</h3>
                                 <p className="text-[11px] text-white/75">
-                                    Saved as one unique company profile (WFT-CO-XXXXX). Duplicate USDOT numbers are automatically prevented.
+                                    Saved as one unique company profile (WFT-XXXX). Duplicate USDOT numbers are automatically prevented.
                                 </p>
                             </div>
                             <span className="text-[11px] font-bold px-3 py-1 rounded-full bg-white/15 text-white">
@@ -1423,7 +1423,7 @@ export default function BusinessRegistration({
                                             <div>Dispatching: <strong>{data.payment_options.dispatching_rate_amount || "TBD"}</strong> ({data.payment_options.dispatching_pricing_type === "percentage" ? "%" : "$"} / {data.payment_options.dispatching_billing_frequency})</div>
                                         )}
                                         {data.payment_options.business_mgmt_enabled && (
-                                            <div>Business Mgmt: <strong>${data.payment_options.business_mgmt_rate_amount || "TBD"}</strong> ({data.payment_options.business_mgmt_billing_frequency})</div>
+                                            <div>Business Mgmt: <strong>{data.payment_options.business_mgmt_rate_amount || "TBD"}</strong> ({data.payment_options.business_mgmt_pricing_type === "percentage" ? "%" : "$"} / {data.payment_options.business_mgmt_billing_frequency})</div>
                                         )}
                                         {!data.payment_options.dispatching_enabled && !data.payment_options.business_mgmt_enabled && (
                                             <span className="text-slate-400">No WFT services selected yet</span>

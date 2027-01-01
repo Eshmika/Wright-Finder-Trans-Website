@@ -243,6 +243,13 @@ export default function DriverShow({
     const msgForm = useForm({ subject: "", body: "" });
     const statusForm = useForm({ action: "change_status", status: driver.status || "Active", reason: "" });
 
+    const formatPhone = (raw: string): string => {
+        const digits = raw.replace(/\D/g, "").slice(0, 10);
+        if (digits.length <= 3) return digits;
+        if (digits.length <= 6) return `(${digits.slice(0, 3)}) ${digits.slice(3)}`;
+        return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+    };
+
     const selectedVehicleObj = availableVehicles.find((v) => String(v.id) === assignForm.data.vehicle_id);
     const docsByType = Object.fromEntries((driver.documents || []).map((d: any) => [d.document_type, d]));
 
@@ -408,7 +415,11 @@ export default function DriverShow({
                                         <div><label className={LABEL_BASE}>Full Legal Name *</label><input required value={editForm.data.full_legal_name} onChange={(e) => editForm.setData("full_legal_name", e.target.value)} className={INPUT_BASE} /></div>
                                         <div><label className={LABEL_BASE}>Date of Birth *</label><input required type="date" value={editForm.data.date_of_birth} onChange={(e) => editForm.setData("date_of_birth", e.target.value)} className={INPUT_BASE} /></div>
                                         <div><label className={LABEL_BASE}>Date of Hire</label><input type="date" value={editForm.data.hire_date} onChange={(e) => editForm.setData("hire_date", e.target.value)} className={INPUT_BASE} /></div>
-                                        <div><label className={LABEL_BASE}>Phone *</label><input required value={editForm.data.phone} onChange={(e) => editForm.setData("phone", e.target.value)} className={INPUT_BASE} /></div>
+                                        <div>
+                                            <label className={LABEL_BASE}>Phone *</label>
+                                            <input required value={editForm.data.phone} onChange={(e) => editForm.setData("phone", formatPhone(e.target.value))} placeholder="(555) 123-4567" className={INPUT_BASE} />
+                                            {editForm.errors.phone && <p className="text-vivid-red font-bold mt-1">{editForm.errors.phone}</p>}
+                                        </div>
                                         <div><label className={LABEL_BASE}>Email *</label><input required type="email" value={editForm.data.email} onChange={(e) => editForm.setData("email", e.target.value)} className={INPUT_BASE} /></div>
                                         <div><label className={LABEL_BASE}>Address *</label><input required value={editForm.data.address} onChange={(e) => editForm.setData("address", e.target.value)} className={INPUT_BASE} /></div>
                                         <div><label className={LABEL_BASE}>License # *</label><input required value={editForm.data.license_number} onChange={(e) => editForm.setData("license_number", e.target.value)} className={INPUT_BASE} /></div>
@@ -421,7 +432,11 @@ export default function DriverShow({
                                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                                             <div><label className={LABEL_BASE}>Emergency Contact Name</label><input value={editForm.data.emergency_contact_name} onChange={(e) => editForm.setData("emergency_contact_name", e.target.value)} placeholder="e.g. Jane Doe" className={INPUT_BASE} /></div>
                                             <div><label className={LABEL_BASE}>Relationship</label><input value={editForm.data.emergency_contact_relationship} onChange={(e) => editForm.setData("emergency_contact_relationship", e.target.value)} placeholder="e.g. Spouse, Sibling" className={INPUT_BASE} /></div>
-                                            <div><label className={LABEL_BASE}>Emergency Phone</label><input value={editForm.data.emergency_contact_phone} onChange={(e) => editForm.setData("emergency_contact_phone", e.target.value)} placeholder="(555) 987-6543" className={INPUT_BASE} /></div>
+                                            <div>
+                                                <label className={LABEL_BASE}>Emergency Phone (10 digits)</label>
+                                                <input value={editForm.data.emergency_contact_phone} onChange={(e) => editForm.setData("emergency_contact_phone", formatPhone(e.target.value))} placeholder="(555) 987-6543" className={INPUT_BASE} />
+                                                {editForm.errors.emergency_contact_phone && <p className="text-vivid-red font-bold mt-1">{editForm.errors.emergency_contact_phone}</p>}
+                                            </div>
                                         </div>
                                     </div>
 

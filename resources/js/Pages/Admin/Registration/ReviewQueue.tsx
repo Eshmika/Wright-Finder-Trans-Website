@@ -801,7 +801,7 @@ export default function ReviewQueue({
                                                         Business Management:
                                                     </span>{" "}
                                                     {serviceAgreement.business_mgmt_enabled
-                                                        ? `Selected — $${serviceAgreement.business_mgmt_rate_amount || "TBD"} (${serviceAgreement.business_mgmt_billing_frequency})`
+                                                        ? `Selected — ${serviceAgreement.business_mgmt_rate_amount || "TBD"} (${serviceAgreement.business_mgmt_pricing_type === "percentage" ? "%" : "$"} / ${serviceAgreement.business_mgmt_billing_frequency})`
                                                         : "Not selected"}
                                                 </div>
                                                 <div>
