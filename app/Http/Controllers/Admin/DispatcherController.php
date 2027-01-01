@@ -3,19 +3,20 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Mail\DispatcherPortalInvitationMail;
 use App\Models\AuditLog;
 use App\Models\AuthActivityLog;
 use App\Models\Company;
 use App\Models\Dispatcher;
+use App\Models\DispatcherAccount;
 use App\Models\DispatcherAssignment;
 use App\Models\DispatcherPaymentAgreement;
 use App\Models\Driver;
-use App\Models\User;
 use App\Models\Vehicle;
 use App\Services\GoogleDriveService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -29,7 +30,7 @@ class DispatcherController extends Controller
         $dispatchers = Dispatcher::with([
             'company:id,company_uid,legal_name',
             'activePaymentAgreement',
-            'user:id,username,email,is_suspended,last_login_at',
+            'portalAccount:id,dispatcher_id,username,email,is_suspended,must_change_password,last_login_at',
         ])
             ->withCount(['activeAssignments'])
             ->latest()
@@ -48,7 +49,7 @@ class DispatcherController extends Controller
     {
         $dispatcher->load([
             'company:id,company_uid,legal_name',
-            'user:id,name,username,email,role,permissions,is_suspended,suspended_at,must_change_password,last_login_at,last_login_ip',
+            'portalAccount:id,dispatcher_id,username,email,is_suspended,suspended_at,must_change_password,invitation_sent_at,last_login_at,last_login_ip',
             'paymentAgreements.company:id,company_uid,legal_name',
             'paymentAgreements.vehicle:id,vehicle_uid,unit_number,vehicle_type',
             'paymentAgreements.updatedByUser:id,name',
@@ -71,9 +72,9 @@ class DispatcherController extends Controller
             ->take(50)
             ->get();
 
-        $authLogs = $dispatcher->user_id
+        $authLogs = $dispatcher->portalAccount
             ? AuthActivityLog::with('performer:id,name')
-                ->where('user_id', $dispatcher->user_id)
+                ->where('dispatcher_account_id', $dispatcher->portalAccount->id)
                 ->latest()
                 ->take(30)
                 ->get()
@@ -90,8 +91,11 @@ class DispatcherController extends Controller
             'paymentMethods' => DispatcherPaymentAgreement::PAYMENT_METHODS,
             'auditLogs' => $auditLogs,
             'authLogs' => $authLogs,
+            'dispatcherLoginUrl' => route('dispatcher.login'),
+            'suggestedUsername' => $dispatcher->portalAccount?->username ?? DispatcherAccount::generateDefaultUsername($dispatcher->full_legal_name),
             'canManagePermissions' => $request->user()?->isAdmin() ?? false,
             'flashSuccess' => session('success'),
+            'dispatcherCredentials' => session('dispatcherCredentials'),
         ]);
     }
 
@@ -112,9 +116,8 @@ class DispatcherController extends Controller
         ]);
 
         $dispatcher->update($validated);
-        if ($dispatcher->user) {
-            $dispatcher->user->update([
-                'name' => $validated['full_legal_name'],
+        if ($dispatcher->portalAccount) {
+            $dispatcher->portalAccount->update([
                 'email' => strtolower(trim($validated['email'])),
             ]);
         }
@@ -164,8 +167,8 @@ class DispatcherController extends Controller
 
         if ($validated['action'] === 'archive') {
             $dispatcher->update(['status' => 'Archived', 'archived_at' => now()]);
-            if ($dispatcher->user && ! $dispatcher->user->isAdmin()) {
-                $dispatcher->user->update(['is_suspended' => true, 'suspended_at' => now()]);
+            if ($dispatcher->portalAccount) {
+                $dispatcher->portalAccount->update(['is_suspended' => true, 'suspended_at' => now()]);
             }
             AuditLog::record('dispatcher', $dispatcher->id, 'Profile Archived', 'Dispatcher archived; history preserved.');
 
@@ -174,8 +177,8 @@ class DispatcherController extends Controller
 
         if ($validated['action'] === 'restore') {
             $dispatcher->update(['status' => 'Active', 'archived_at' => null]);
-            if ($dispatcher->user) {
-                $dispatcher->user->update(['is_suspended' => false, 'suspended_at' => null]);
+            if ($dispatcher->portalAccount) {
+                $dispatcher->portalAccount->update(['is_suspended' => false, 'suspended_at' => null]);
             }
             AuditLog::record('dispatcher', $dispatcher->id, 'Profile Restored', 'Archived dispatcher restored to Active.');
 
@@ -192,8 +195,8 @@ class DispatcherController extends Controller
     public function destroy(Request $request, Dispatcher $dispatcher): RedirectResponse
     {
         abort_unless($request->user()?->isAdmin(), 403);
-        if ($dispatcher->user && ! $dispatcher->user->isAdmin()) {
-            $dispatcher->user->update(['is_suspended' => true, 'suspended_at' => now()]);
+        if ($dispatcher->portalAccount) {
+            $dispatcher->portalAccount->update(['is_suspended' => true, 'suspended_at' => now()]);
         }
         AuditLog::record('dispatcher', $dispatcher->id, 'Profile Deleted', "Dispatcher {$dispatcher->dispatcher_uid} soft-deleted.");
         $dispatcher->delete();
@@ -303,95 +306,147 @@ class DispatcherController extends Controller
     }
 
     /**
-     * Create portal login account, set/reset username & password, issue temporary password, or suspend/reactivate (Admin only).
+     * Dedicated Dispatcher Portal Account Management (`dispatcher_accounts` table — completely separate from Admin `users`).
+     * Exact same workflow as Driver Portal Access: auto First+LastInitial username, email invitation,
+     * resend invitation, reset username/password, numbers-only temporary password (forced change on first login), or suspend/reactivate.
      */
     public function manageAccount(Request $request, Dispatcher $dispatcher): RedirectResponse
     {
         abort_unless($request->user()?->isAdmin(), 403, 'Only an authorized Admin can manage dispatcher login accounts.');
 
         $validated = $request->validate([
-            'action' => ['nullable', Rule::in(['create_or_update', 'temp_password', 'suspend', 'reactivate'])],
+            'action' => ['required', Rule::in(['create_or_update', 'temp_password', 'resend_invite', 'suspend', 'reactivate'])],
             'username' => ['nullable', 'string', 'max:80', 'regex:/^[A-Za-z0-9._-]+$/'],
-            'password' => ['nullable', 'string', 'min:8', 'max:100'],
+            'password' => $request->input('action') === 'temp_password'
+                ? ['nullable', 'string', 'min:6', 'max:20', 'regex:/^[0-9]+$/']
+                : ['nullable', 'string', 'min:8', 'max:100'],
+            'send_email' => ['nullable', 'boolean'],
+        ], [
+            'password.regex' => 'Temporary password must contain numbers only.',
+            'password.min' => $request->input('action') === 'temp_password'
+                ? 'Temporary password must be at least 6 digits (numbers only).'
+                : 'Password must be at least 8 characters.',
         ]);
 
-        $action = $validated['action'] ?? 'create_or_update';
         $email = strtolower(trim($dispatcher->email));
-        $user = $dispatcher->user;
+        $account = $dispatcher->portalAccount;
 
-        if ($action === 'suspend' && $user && ! $user->isAdmin()) {
-            $user->update(['is_suspended' => true, 'suspended_at' => now()]);
-            AuthActivityLog::logEvent($user->id, $user->username ?: $user->email, 'account_suspended', 'Dispatcher login suspended by Admin');
-            AuditLog::record('dispatcher', $dispatcher->id, 'Login Suspended', 'Portal login suspended.');
-
-            return back()->with('success', 'Dispatcher portal login suspended.');
+        // Validate unique username strictly within `dispatcher_accounts`
+        if (! empty($validated['username'])) {
+            $dup = DispatcherAccount::where('username', $validated['username'])
+                ->when($account, fn ($q) => $q->where('id', '!=', $account->id))
+                ->exists();
+            if ($dup) {
+                return back()->withErrors(['username' => 'This dispatcher username is already taken.']);
+            }
         }
 
-        if ($action === 'reactivate' && $user) {
-            $user->update(['is_suspended' => false, 'suspended_at' => null]);
-            AuthActivityLog::logEvent($user->id, $user->username ?: $user->email, 'account_reactivated', 'Dispatcher login reactivated by Admin');
-            AuditLog::record('dispatcher', $dispatcher->id, 'Login Reactivated', 'Portal login reactivated.');
+        if ($validated['action'] === 'suspend') {
+            if (! $account) {
+                return back()->withErrors(['account' => 'Dispatcher does not have a portal account yet.']);
+            }
+            $account->update(['is_suspended' => true, 'suspended_at' => now()]);
+            AuthActivityLog::logEvent(null, $account->username, 'account_suspended', 'Dispatcher portal access suspended by Admin', null, null, $account->id);
+            AuditLog::record('dispatcher', $dispatcher->id, 'Dispatcher Login Suspended', 'Dedicated dispatcher portal login suspended by Admin.');
+
+            return back()->with('success', 'Dispatcher portal login deactivated/suspended.');
+        }
+
+        if ($validated['action'] === 'reactivate') {
+            if (! $account) {
+                return back()->withErrors(['account' => 'Dispatcher does not have a portal account yet.']);
+            }
+            $account->update(['is_suspended' => false, 'suspended_at' => null]);
+            AuthActivityLog::logEvent(null, $account->username, 'account_reactivated', 'Dispatcher portal access reactivated by Admin', null, null, $account->id);
+            AuditLog::record('dispatcher', $dispatcher->id, 'Dispatcher Login Reactivated', 'Dedicated dispatcher portal login reactivated by Admin.');
 
             return back()->with('success', 'Dispatcher portal login reactivated.');
         }
 
-        $isTemp = $action === 'temp_password';
-        $rawPassword = ! empty($validated['password'])
-            ? $validated['password']
-            : Str::password(10, true, true, false, false);
+        $isNewAccount = ! $account;
+        $defaultUsername = ($validated['username'] ?? null) ?: ($account?->username ?: DispatcherAccount::generateDefaultUsername($dispatcher->full_legal_name, $account?->id));
+        $isTemp = $validated['action'] === 'temp_password'
+            || $validated['action'] === 'resend_invite'
+            || ($isNewAccount && empty($validated['password']));
 
-        $defaultUsername = $validated['username'] ?: ($user?->username ?: Str::slug($dispatcher->full_legal_name, '.').'.'.strtolower(Str::substr($dispatcher->dispatcher_uid, -4)));
+        $plainPasswordToShare = null;
+        if ($isNewAccount || $isTemp || ! empty($validated['password'])) {
+            $plainPasswordToShare = ! empty($validated['password'])
+                ? $validated['password']
+                : DispatcherAccount::generateNumericTempPassword(8);
+        }
 
-        if ($user) {
-            $updates = [
+        if ($isNewAccount) {
+            $account = DispatcherAccount::create([
+                'dispatcher_id' => $dispatcher->id,
+                'username' => $defaultUsername,
                 'email' => $email,
-                'role' => $user->isAdmin() ? 'admin' : 'dispatcher',
-                'permissions' => $dispatcher->permissions ?? [],
-                'email_verified_at' => $user->email_verified_at ?? now(),
-            ];
+                'password' => $plainPasswordToShare,
+                'must_change_password' => $isTemp,
+                'is_suspended' => false,
+                'invitation_sent_at' => now(),
+            ]);
+        } else {
+            $updates = ['email' => $email];
             if (! empty($validated['username'])) {
                 $updates['username'] = $validated['username'];
             }
-            if ($isTemp || ! empty($validated['password'])) {
-                $updates['password'] = $rawPassword;
+            if ($plainPasswordToShare !== null) {
+                $updates['password'] = $plainPasswordToShare;
                 $updates['must_change_password'] = $isTemp;
             }
-            $user->update($updates);
-        } else {
-            $existingUser = User::where('email', $email)->first();
-            if ($existingUser) {
-                $existingUser->update([
-                    'username' => $existingUser->username ?: $defaultUsername,
-                    'password' => $rawPassword,
-                    'role' => $existingUser->isAdmin() ? 'admin' : 'dispatcher',
-                    'permissions' => $dispatcher->permissions ?? [],
-                    'must_change_password' => $isTemp,
-                    'email_verified_at' => $existingUser->email_verified_at ?? now(),
-                ]);
-                $dispatcher->update(['user_id' => $existingUser->id]);
-                $user = $existingUser;
-            } else {
-                $user = User::create([
-                    'name' => $dispatcher->full_legal_name,
-                    'username' => $defaultUsername,
-                    'email' => $email,
-                    'password' => $rawPassword,
-                    'role' => 'dispatcher',
-                    'permissions' => $dispatcher->permissions ?? [],
-                    'must_change_password' => $isTemp,
-                    'email_verified_at' => now(),
-                ]);
-                $dispatcher->update(['user_id' => $user->id]);
+            if (in_array($validated['action'], ['resend_invite', 'temp_password'], true)) {
+                $updates['invitation_sent_at'] = now();
+            }
+            $account->update($updates);
+        }
+
+        $eventType = match ($validated['action']) {
+            'temp_password' => 'temp_password_issued',
+            'resend_invite' => 'invitation_sent',
+            default => $isNewAccount ? 'invitation_sent' : ($plainPasswordToShare ? 'password_reset' : 'username_updated'),
+        };
+
+        $actionLabel = match ($validated['action']) {
+            'temp_password' => 'Temporary Password Issued',
+            'resend_invite' => 'Dispatcher Portal Invitation (Resent)',
+            default => $isNewAccount ? 'Dispatcher Portal Invitation' : 'Dispatcher Portal Credentials Updated',
+        };
+
+        $loginUrl = route('dispatcher.login');
+        $emailSent = false;
+        if ($request->boolean('send_email', true)) {
+            try {
+                Mail::to($email)->send(new DispatcherPortalInvitationMail(
+                    dispatcher: $dispatcher,
+                    account: $account,
+                    loginUrl: $loginUrl,
+                    plainPassword: $plainPasswordToShare,
+                    mustChangePassword: (bool) $account->must_change_password,
+                    actionLabel: $actionLabel,
+                ));
+                $emailSent = true;
+            } catch (\Throwable) {
+                $emailSent = false;
             }
         }
 
-        AuthActivityLog::logEvent($user->id, $user->username ?: $user->email, $isTemp ? 'temp_password_issued' : 'password_reset', "Dispatcher login updated ({$action})");
-        AuditLog::record('dispatcher', $dispatcher->id, 'Portal Login Updated', "Username: {$user->username} | Action: {$action}");
+        AuthActivityLog::logEvent(null, $account->username, $eventType, "{$actionLabel} (Email to {$email})", null, null, $account->id);
+        AuditLog::record('dispatcher', $dispatcher->id, $actionLabel, "Dispatcher Username: {$account->username} | Email: {$email}");
 
-        $msg = $isTemp
-            ? "Temporary password issued for {$user->username} ({$email}): {$rawPassword} — must be changed on first login at /login."
-            : "Dispatcher login ready for {$user->username} ({$email}).".(! empty($validated['password']) ? " Password updated." : '');
+        $msg = $emailSent
+            ? "{$actionLabel} emailed to {$email} (Username: {$account->username})."
+            : "{$actionLabel} saved for {$account->username} ({$email}). Share the credentials below with the dispatcher.";
 
-        return back()->with('success', $msg);
+        return back()
+            ->with('success', $msg)
+            ->with('dispatcherCredentials', [
+                'username' => $account->username,
+                'email' => $email,
+                'password' => $plainPasswordToShare,
+                'must_change_password' => (bool) $account->must_change_password,
+                'login_url' => $loginUrl,
+                'email_sent' => $emailSent,
+            ]);
     }
 }

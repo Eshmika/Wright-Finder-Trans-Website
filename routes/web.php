@@ -9,6 +9,9 @@ use App\Http\Controllers\Admin\RegistrationController;
 use App\Http\Controllers\Admin\RegistrationReviewController;
 use App\Http\Controllers\Admin\VehicleController;
 use App\Http\Controllers\Auth\ForcePasswordChangeController;
+use App\Http\Controllers\Dispatcher\DispatcherAuthController;
+use App\Http\Controllers\Dispatcher\DispatcherPasswordResetController;
+use App\Http\Controllers\Dispatcher\DispatcherPortalController;
 use App\Http\Controllers\Driver\DriverAuthController;
 use App\Http\Controllers\Driver\DriverPasswordResetController;
 use App\Http\Controllers\Driver\DriverPortalController;
@@ -177,6 +180,32 @@ Route::prefix('driver')->group(function () {
             Route::get('/portal/invoices/{invoice}', [DriverPortalController::class, 'showInvoice'])->name('invoices.show');
             Route::post('/portal/messages', [DriverPortalController::class, 'sendMessage'])->name('messages.store');
             Route::post('/portal/notifications/read', [DriverPortalController::class, 'markNotificationsRead'])->name('notifications.read');
+        });
+    });
+});
+
+// Dedicated Dispatcher Portal Authentication & Portal (completely independent of Admin & Driver accounts!)
+Route::prefix('dispatcher')->group(function () {
+    Route::get('/login', [DispatcherAuthController::class, 'showLogin'])->name('dispatcher.login');
+    Route::post('/login', [DispatcherAuthController::class, 'login'])->name('dispatcher.login.store');
+    Route::get('/forgot-password', [DispatcherPasswordResetController::class, 'showForgot'])->name('dispatcher.password.request');
+    Route::post('/forgot-password', [DispatcherPasswordResetController::class, 'sendResetLink'])->name('dispatcher.password.email');
+    Route::get('/reset-password/{token}', [DispatcherPasswordResetController::class, 'showReset'])->name('dispatcher.password.reset');
+    Route::post('/reset-password', [DispatcherPasswordResetController::class, 'reset'])->name('dispatcher.password.store');
+
+    Route::middleware('dispatcher.auth')->group(function () {
+        Route::get('/change-password', [DispatcherAuthController::class, 'showForcePasswordChange'])
+            ->name('dispatcher.password.force-change.show');
+        Route::post('/change-password', [DispatcherAuthController::class, 'updateForcePasswordChange'])
+            ->name('dispatcher.password.force-change.update');
+        Route::post('/logout', [DispatcherAuthController::class, 'logout'])->name('dispatcher.logout');
+
+        Route::name('dispatcher.portal.')->group(function () {
+            Route::get('/portal', [DispatcherPortalController::class, 'index'])->name('index');
+            Route::patch('/portal/profile', [DispatcherPortalController::class, 'updateProfile'])->name('profile.update');
+            Route::post('/portal/credentials', [DispatcherPortalController::class, 'updateCredentials'])->name('credentials');
+            Route::post('/portal/loads', [DispatcherPortalController::class, 'storeLoad'])->name('loads.store');
+            Route::patch('/portal/loads/{load}/status', [DispatcherPortalController::class, 'updateLoadStatus'])->name('loads.status');
         });
     });
 });

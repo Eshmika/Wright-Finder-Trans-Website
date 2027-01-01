@@ -1,6 +1,15 @@
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
-import { Head, Link, router, useForm } from "@inertiajs/react";
+import { Head, Link, router, useForm, usePage } from "@inertiajs/react";
 import { useState } from "react";
+
+interface DispatcherCredentialsFlash {
+    username: string;
+    email: string;
+    password?: string | null;
+    must_change_password: boolean;
+    login_url: string;
+    email_sent: boolean;
+}
 
 interface Props {
     dispatcher: any;
@@ -13,8 +22,11 @@ interface Props {
     paymentMethods: Record<string, string>;
     auditLogs: any[];
     authLogs: any[];
+    dispatcherLoginUrl: string;
+    suggestedUsername?: string;
     canManagePermissions: boolean;
     flashSuccess?: string | null;
+    dispatcherCredentials?: DispatcherCredentialsFlash | null;
 }
 
 type DispatcherTab =
@@ -54,11 +66,17 @@ export default function DispatcherShow({
     paymentMethods,
     auditLogs,
     authLogs,
+    dispatcherLoginUrl,
+    suggestedUsername,
     canManagePermissions,
     flashSuccess,
+    dispatcherCredentials,
 }: Props) {
-    const [tab, setTab] = useState<DispatcherTab>("overview");
+    const pageErrors = (usePage().props as any).errors || {};
+    const [tab, setTab] = useState<DispatcherTab>(dispatcherCredentials ? "portal" : "overview");
     const [editingProfile, setEditingProfile] = useState(false);
+    const [copiedLoginUrl, setCopiedLoginUrl] = useState(false);
+    const [copiedCreds, setCopiedCreds] = useState(false);
 
     const editForm = useForm({
         full_legal_name: dispatcher.full_legal_name || "",
@@ -106,7 +124,7 @@ export default function DispatcherShow({
     });
 
     const accountForm = useForm({
-        username: dispatcher.user?.username || "",
+        username: dispatcher.portal_account?.username || suggestedUsername || "",
         password: "",
     });
 
@@ -421,33 +439,179 @@ export default function DispatcherShow({
                     </div>
                 )}
 
-                {/* TAB 5: PORTAL ACCESS & LOGIN ACTIVITY */}
+                {/* TAB 5: PORTAL ACCESS & LOGIN ACTIVITY (EXACT MIRROR OF DRIVER PORTAL ACCESS) */}
                 {tab === "portal" && (
                     <div className="bg-white border border-slate-200 rounded-3xl shadow-sm overflow-hidden text-xs">
-                        <div className="bg-dark-blue px-6 py-4 flex items-center justify-between">
+                        <div className="bg-dark-blue px-6 py-4 flex flex-wrap items-center justify-between gap-2">
                             <div>
                                 <h3 className="text-sm font-bold text-white">Dispatcher Portal Access &amp; Login Security</h3>
-                                <p className="text-[11px] text-white/75">Login URL: /login (Email or Username)</p>
+                                <p className="text-[11px] text-white/75">
+                                    Dedicated Dispatcher Account (completely separate from Admin &amp; Driver accounts). Create username, send email invitation, reset username/password, issue a numbers-only temporary password (forced change on first login), or suspend access.
+                                </p>
                             </div>
-                            <span className={`px-3 py-1 rounded-full text-[10px] font-bold ${dispatcher.user ? (dispatcher.user.is_suspended ? "bg-rose-500 text-white" : "bg-emerald-500 text-white") : "bg-amber-400 text-slate-900"}`}>
-                                {dispatcher.user ? (dispatcher.user.is_suspended ? "Suspended" : `Active (@${dispatcher.user.username || dispatcher.email})`) : "No Login Yet"}
+                            <span className={`px-3 py-1 rounded-full text-[10px] font-bold ${dispatcher.portal_account ? (dispatcher.portal_account.is_suspended ? "bg-rose-500 text-white" : "bg-emerald-500 text-white") : "bg-amber-400 text-slate-900"}`}>
+                                {dispatcher.portal_account
+                                    ? dispatcher.portal_account.is_suspended
+                                        ? "Login Suspended"
+                                        : `Active (@${dispatcher.portal_account.username})`
+                                    : "No Dispatcher Login Yet"}
                             </span>
                         </div>
-                        <div className="p-6 space-y-4">
+                        <div className="p-6 space-y-5">
+                            {/* Dedicated Dispatcher Portal Sign-In URL */}
+                            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                        Dedicated Dispatcher Portal Sign-In URL
+                                    </div>
+                                    <a href={dispatcherLoginUrl} target="_blank" rel="noreferrer" className="text-xs font-bold text-dark-blue underline break-all">
+                                        {dispatcherLoginUrl}
+                                    </a>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        navigator.clipboard?.writeText(dispatcherLoginUrl);
+                                        setCopiedLoginUrl(true);
+                                        setTimeout(() => setCopiedLoginUrl(false), 2000);
+                                    }}
+                                    className="px-3.5 py-1.5 rounded-xl bg-dark-blue text-white font-bold text-[11px]"
+                                >
+                                    {copiedLoginUrl ? "Copied!" : "Copy Login URL"}
+                                </button>
+                            </div>
+
+                            {/* Flashed Newly Generated / Reset Credentials Banner */}
+                            {dispatcherCredentials && (
+                                <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-300 space-y-2.5">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div className="font-extrabold text-emerald-900 flex items-center gap-2">
+                                            <span>Dispatcher Portal Credentials Ready</span>
+                                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${dispatcherCredentials.email_sent ? "bg-emerald-600 text-white" : "bg-amber-500 text-white"}`}>
+                                                {dispatcherCredentials.email_sent
+                                                    ? `Invitation Email Sent to ${dispatcherCredentials.email}`
+                                                    : "Email Not Delivered — Share Manually"}
+                                            </span>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                const text = [
+                                                    `WFT Dispatcher Portal Login: ${dispatcherCredentials.login_url}`,
+                                                    `Username: ${dispatcherCredentials.username}`,
+                                                    `Email: ${dispatcherCredentials.email}`,
+                                                    dispatcherCredentials.password
+                                                        ? `${dispatcherCredentials.must_change_password ? "Temporary Password" : "Password"}: ${dispatcherCredentials.password}`
+                                                        : "",
+                                                ]
+                                                    .filter(Boolean)
+                                                    .join("\n");
+                                                navigator.clipboard?.writeText(text);
+                                                setCopiedCreds(true);
+                                                setTimeout(() => setCopiedCreds(false), 2000);
+                                            }}
+                                            className="px-3 py-1 rounded-lg bg-emerald-700 text-white font-bold text-[11px]"
+                                        >
+                                            {copiedCreds ? "Copied!" : "Copy Credentials"}
+                                        </button>
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs text-emerald-950">
+                                        <div className="bg-white/80 rounded-xl px-3 py-2 border border-emerald-200">
+                                            <div className="text-[10px] uppercase text-slate-400 font-bold">Username</div>
+                                            <div className="font-black text-dark-blue">{dispatcherCredentials.username}</div>
+                                        </div>
+                                        <div className="bg-white/80 rounded-xl px-3 py-2 border border-emerald-200">
+                                            <div className="text-[10px] uppercase text-slate-400 font-bold">Dispatcher Email</div>
+                                            <div className="font-bold">{dispatcherCredentials.email}</div>
+                                        </div>
+                                        {dispatcherCredentials.password && (
+                                            <div className="bg-white/80 rounded-xl px-3 py-2 border border-emerald-200">
+                                                <div className="text-[10px] uppercase text-slate-400 font-bold">
+                                                    {dispatcherCredentials.must_change_password ? "Temporary Password (1st Login Change)" : "Password"}
+                                                </div>
+                                                <div className="font-black font-mono text-vivid-red">{dispatcherCredentials.password}</div>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
+
+                            {(pageErrors.username || pageErrors.password) && (
+                                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-vivid-red font-bold">
+                                    {pageErrors.username || pageErrors.password}
+                                </div>
+                            )}
+
                             {canManagePermissions && (
                                 <>
                                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                                        <div><label className={LABEL_BASE}>Username</label><input value={accountForm.data.username} onChange={(e) => accountForm.setData("username", e.target.value)} className={INPUT_BASE} /></div>
-                                        <div><label className={LABEL_BASE}>New Password (min 8 chars)</label><input type="text" value={accountForm.data.password} onChange={(e) => accountForm.setData("password", e.target.value)} placeholder="Leave blank for temp auto-gen" className={INPUT_BASE} /></div>
-                                        <div className="pt-5 text-slate-500">Last Login: <strong>{dispatcher.user?.last_login_at ? new Date(dispatcher.user.last_login_at).toLocaleString() : "Never"}</strong></div>
+                                        <div>
+                                            <label className={LABEL_BASE}>Dispatcher Username (Auto: First + Last Initial)</label>
+                                            <input
+                                                value={accountForm.data.username}
+                                                onChange={(e) => accountForm.setData("username", e.target.value)}
+                                                placeholder={suggestedUsername || "taylors"}
+                                                className={INPUT_BASE}
+                                            />
+                                            <div className="text-[10px] text-slate-400 mt-1">
+                                                Auto-filled as <strong>{suggestedUsername || "first+initial"}</strong>. Invites go to <strong>{dispatcher.email}</strong>.
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label className={LABEL_BASE}>Password / Temp Numeric Code</label>
+                                            <input
+                                                type="text"
+                                                value={accountForm.data.password}
+                                                onChange={(e) => accountForm.setData("password", e.target.value)}
+                                                placeholder="Leave blank for auto 8-digit numbers-only temp code"
+                                                className={INPUT_BASE}
+                                            />
+                                            <div className="text-[10px] text-slate-400 mt-1">
+                                                Temporary passwords are <strong>numbers only</strong> (auto 8-digit code or 6+ digits).
+                                            </div>
+                                        </div>
+                                        <div className="space-y-1 text-slate-600 pt-1">
+                                            <div>
+                                                <span className="text-slate-400">Last Login:</span>{" "}
+                                                <strong>{dispatcher.portal_account?.last_login_at ? new Date(dispatcher.portal_account.last_login_at).toLocaleString() : "Never"}</strong>
+                                            </div>
+                                            <div>
+                                                <span className="text-slate-400">Last Invite Sent:</span>{" "}
+                                                <strong>{dispatcher.portal_account?.invitation_sent_at ? new Date(dispatcher.portal_account.invitation_sent_at).toLocaleString() : "Not sent yet"}</strong>
+                                            </div>
+                                            {dispatcher.portal_account?.must_change_password && (
+                                                <span className="inline-block px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
+                                                    Must change password on next login
+                                                </span>
+                                            )}
+                                        </div>
                                     </div>
                                     <div className="flex flex-wrap gap-2.5">
-                                        <button type="button" onClick={() => router.post(route("admin.dispatchers.account", dispatcher.id), { action: "create_or_update", username: accountForm.data.username, password: accountForm.data.password })} className="px-4 py-2 rounded-xl bg-dark-blue text-white font-bold">Create / Reset Login</button>
-                                        <button type="button" onClick={() => router.post(route("admin.dispatchers.account", dispatcher.id), { action: "temp_password", username: accountForm.data.username, password: accountForm.data.password })} className="px-4 py-2 rounded-xl bg-amber-600 text-white font-bold">Issue Temp Password (Force Change)</button>
-                                        {dispatcher.user && (
-                                            dispatcher.user.is_suspended
-                                                ? <button type="button" onClick={() => router.post(route("admin.dispatchers.account", dispatcher.id), { action: "reactivate" })} className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold">Reactivate</button>
-                                                : <button type="button" onClick={() => router.post(route("admin.dispatchers.account", dispatcher.id), { action: "suspend" })} className="px-4 py-2 rounded-xl bg-vivid-red text-white font-bold">Suspend Login</button>
+                                        <button
+                                            type="button"
+                                            onClick={() => router.post(route("admin.dispatchers.account", dispatcher.id), { action: "create_or_update", username: accountForm.data.username, password: accountForm.data.password })}
+                                            className="px-4 py-2 rounded-xl bg-dark-blue hover:bg-dark-purple text-white font-bold transition"
+                                        >
+                                            {dispatcher.portal_account ? "Reset Username / Password & Email" : "Create Username & Send Invitation"}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => router.post(route("admin.dispatchers.account", dispatcher.id), { action: "temp_password", username: accountForm.data.username, password: accountForm.data.password })}
+                                            className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold transition"
+                                        >
+                                            Issue Temporary Password (Force 1st-Login Change)
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => router.post(route("admin.dispatchers.account", dispatcher.id), { action: "resend_invite", username: accountForm.data.username })}
+                                            className="px-4 py-2 rounded-xl border border-dark-blue text-dark-blue hover:bg-blue-50 font-bold transition"
+                                        >
+                                            Resend Invitation Email
+                                        </button>
+                                        {dispatcher.portal_account && (
+                                            dispatcher.portal_account.is_suspended
+                                                ? <button type="button" onClick={() => router.post(route("admin.dispatchers.account", dispatcher.id), { action: "reactivate" })} className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition">Reactivate Login</button>
+                                                : <button type="button" onClick={() => router.post(route("admin.dispatchers.account", dispatcher.id), { action: "suspend" })} className="px-4 py-2 rounded-xl bg-vivid-red hover:bg-red-700 text-white font-bold transition">Deactivate / Suspend Login</button>
                                         )}
                                     </div>
                                 </>
@@ -455,11 +619,11 @@ export default function DispatcherShow({
 
                             {authLogs.length > 0 && (
                                 <div className="pt-4 border-t border-slate-100 space-y-1.5">
-                                    <div className="text-[11px] font-extrabold uppercase text-dark-blue">Auth Activity Log</div>
+                                    <div className="text-[11px] font-extrabold uppercase text-dark-blue">Login Activity, Resets &amp; Suspension Log</div>
                                     {authLogs.map((l: any) => (
                                         <div key={l.id} className="flex justify-between p-2 rounded-lg bg-slate-50 border border-slate-100">
                                             <div><strong className="uppercase text-dark-blue">{l.event_type.replace(/_/g, " ")}</strong> &bull; {l.notes}</div>
-                                            <div className="text-slate-400">{new Date(l.created_at).toLocaleString()}</div>
+                                            <div className="text-slate-400">{new Date(l.created_at).toLocaleString()} ({l.ip_address || "—"})</div>
                                         </div>
                                     ))}
                                 </div>

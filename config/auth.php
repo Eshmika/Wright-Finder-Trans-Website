@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\DispatcherAccount;
 use App\Models\DriverAccount;
 use App\Models\User;
 
@@ -48,6 +49,11 @@ return [
             'driver' => 'session',
             'provider' => 'driver_accounts',
         ],
+
+        'dispatcher' => [
+            'driver' => 'session',
+            'provider' => 'dispatcher_accounts',
+        ],
     ],
 
     /*
@@ -76,6 +82,11 @@ return [
         'driver_accounts' => [
             'driver' => 'eloquent',
             'model' => DriverAccount::class,
+        ],
+
+        'dispatcher_accounts' => [
+            'driver' => 'eloquent',
+            'model' => DispatcherAccount::class,
         ],
 
         // 'users' => [
