@@ -14,6 +14,11 @@ class PortalMessage extends Model
         'sender_role',
         'subject',
         'body',
+        'attachment_file_name',
+        'attachment_mime_type',
+        'attachment_file_size',
+        'attachment_google_drive_file_id',
+        'attachment_google_drive_url',
         'read_at',
     ];
 

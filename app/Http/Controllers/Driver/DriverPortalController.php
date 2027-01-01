@@ -313,16 +313,36 @@ class DriverPortalController extends Controller
 
         $validated = $request->validate([
             'subject' => ['nullable', 'string', 'max:255'],
-            'body' => ['required', 'string', 'max:2000'],
+            'body' => ['nullable', 'required_without:attachment', 'string', 'max:2000'],
+            'attachment' => ['nullable', 'file', 'mimes:pdf,doc,docx,xls,xlsx,jpg,jpeg,png,webp,txt', 'max:10240'],
         ]);
+
+        $attachmentMeta = null;
+        if ($request->hasFile('attachment')) {
+            $attachmentMeta = $this->driveService->uploadFile(
+                $request->file('attachment'),
+                "Drivers/{$driver->driver_uid}/Inbox",
+                'inbox_driver'
+            );
+        }
+
+        $bodyText = trim((string) ($validated['body'] ?? ''));
+        if ($bodyText === '' && $attachmentMeta) {
+            $bodyText = "Attached file: {$attachmentMeta['file_name']}";
+        }
 
         PortalMessage::create([
             'driver_id' => $driver->id,
             'sender_user_id' => null,
             'sender_driver_id' => $driver->id,
             'sender_role' => 'driver',
-            'subject' => $validated['subject'] ?: 'Message from Driver',
-            'body' => $validated['body'],
+            'subject' => ($validated['subject'] ?? null) ?: 'Message from Driver',
+            'body' => $bodyText,
+            'attachment_file_name' => $attachmentMeta['file_name'] ?? null,
+            'attachment_mime_type' => $attachmentMeta['mime_type'] ?? null,
+            'attachment_file_size' => $attachmentMeta['file_size'] ?? null,
+            'attachment_google_drive_file_id' => $attachmentMeta['google_drive_file_id'] ?? null,
+            'attachment_google_drive_url' => $attachmentMeta['google_drive_url'] ?? null,
         ]);
 
         return back()->with('success', 'Message sent to WFT Dispatch / Admin.');
