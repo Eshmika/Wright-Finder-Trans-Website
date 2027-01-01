@@ -170,6 +170,7 @@ Route::prefix('driver')->group(function () {
 
         Route::name('driver.portal.')->group(function () {
             Route::get('/portal', [DriverPortalController::class, 'index'])->name('index');
+            Route::patch('/portal/profile', [DriverPortalController::class, 'updateProfile'])->name('profile.update');
             Route::post('/portal/credentials', [DriverPortalController::class, 'updateCredentials'])->name('credentials');
             Route::post('/portal/documents', [DriverPortalController::class, 'uploadDocument'])->name('documents.upload');
             Route::post('/portal/expenses', [DriverPortalController::class, 'storeExpense'])->name('expenses.store');
