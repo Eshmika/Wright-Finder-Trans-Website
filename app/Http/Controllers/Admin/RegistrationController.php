@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Mail\DocumentUploadRequestMail;
+use App\Mail\W9RequestMail;
 use App\Models\Company;
 use App\Models\CompanyDocument;
 use App\Models\CompanyExpensePreference;
@@ -21,6 +22,7 @@ use App\Models\RegistrationSubmission;
 use App\Models\Trailer;
 use App\Models\User;
 use App\Models\Vehicle;
+use App\Models\W9Submission;
 use App\Services\DriverQualificationService;
 use App\Services\GoogleDriveService;
 use App\Services\PaymentOptionsService;
@@ -167,12 +169,15 @@ class RegistrationController extends Controller
             'usdot_number' => ['required', 'string', 'max:50', 'unique:companies,usdot_number'],
             'mc_number' => ['nullable', 'string', 'max:50'],
 
-            // Step 2: Business Documents
+            // Step 2: Business Documents & Digital W-9
             'documents' => ['nullable', 'array'],
             'documents.*.file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'],
             'documents.*.expires_at' => ['nullable', 'date'],
             'send_owner_upload_link' => ['nullable', 'boolean'],
             'owner_link_email' => ['nullable', 'email', 'max:255'],
+            'send_w9_email' => ['nullable', 'boolean'],
+            'w9_recipient_email' => ['nullable', 'email', 'max:255'],
+            'w9_data' => ['nullable', 'array'],
 
             // Step 3: Vehicles & Optional Trailers
             'vehicles' => ['nullable', 'array'],
@@ -255,9 +260,10 @@ class RegistrationController extends Controller
 
         $company = null;
         $generatedLinkUrl = null;
+        $generatedW9LinkUrl = null;
         $submission = null;
 
-        DB::transaction(function () use ($request, $validated, &$company, &$generatedLinkUrl, &$submission) {
+        DB::transaction(function () use ($request, $validated, &$company, &$generatedLinkUrl, &$generatedW9LinkUrl, &$submission) {
             $userId = $request->user()?->id;
 
             // 1. Create unique Company profile
@@ -309,6 +315,77 @@ class RegistrationController extends Controller
                         'expires_at' => $expiresAt,
                         'status' => 'Missing',
                     ]);
+                }
+            }
+
+            // 2b. Digital Form W-9 (filled inline during Step 2 OR emailed to owner to fill & sign!)
+            $w9Input = $request->input('w9_data');
+            $wft = Company::findOrCreateWftCompany($userId);
+            $defaultRequester = trim("{$wft->legal_name}\n{$wft->address}\n{$wft->phone}");
+
+            if (is_array($w9Input) && ! empty($w9Input['line1_name']) && ! empty($w9Input['tax_classification'])) {
+                $tinType = ($w9Input['tin_type'] ?? 'ein') === 'ssn' ? 'ssn' : 'ein';
+                W9Submission::create([
+                    'company_id' => $company->id,
+                    'recipient_email' => $company->email,
+                    'line1_name' => $w9Input['line1_name'],
+                    'line2_business_name' => ($w9Input['line2_business_name'] ?? null) ?: null,
+                    'tax_classification' => $w9Input['tax_classification'],
+                    'llc_tax_code' => $w9Input['tax_classification'] === 'llc' ? strtoupper((string) ($w9Input['llc_tax_code'] ?? '')) : null,
+                    'other_tax_description' => $w9Input['tax_classification'] === 'other' ? (($w9Input['other_tax_description'] ?? null) ?: null) : null,
+                    'has_foreign_partners' => ! empty($w9Input['has_foreign_partners']),
+                    'exempt_payee_code' => ($w9Input['exempt_payee_code'] ?? null) ?: null,
+                    'fatca_exemption_code' => ($w9Input['fatca_exemption_code'] ?? null) ?: null,
+                    'address_line' => ($w9Input['address_line'] ?? null) ?: $company->address,
+                    'city_state_zip' => ($w9Input['city_state_zip'] ?? null) ?: '',
+                    'requester_name_address' => ($w9Input['requester_name_address'] ?? null) ?: $defaultRequester,
+                    'account_numbers' => ($w9Input['account_numbers'] ?? null) ?: null,
+                    'tin_type' => $tinType,
+                    'ssn_digits' => $tinType === 'ssn' ? preg_replace('/\D+/', '', (string) ($w9Input['ssn_digits'] ?? '')) : null,
+                    'ein_digits' => $tinType === 'ein' ? preg_replace('/\D+/', '', (string) ($w9Input['ein_digits'] ?? '')) : null,
+                    'signature_type' => ($w9Input['signature_type'] ?? 'draw') === 'type' ? 'type' : 'draw',
+                    'signature_data' => ($w9Input['signature_data'] ?? null) ?: null,
+                    'signature_typed_name' => ($w9Input['signature_typed_name'] ?? null) ?: null,
+                    'signed_date' => ($w9Input['signed_date'] ?? null) ?: now()->toDateString(),
+                    'signer_ip' => $request->ip(),
+                    'submitted_at' => now(),
+                    'status' => 'Submitted',
+                    'created_by' => $userId,
+                ]);
+
+                CompanyDocument::updateOrCreate(
+                    ['company_id' => $company->id, 'document_type' => 'w9_form'],
+                    [
+                        'file_name' => "Digital_W9_{$company->company_uid} (Pending Admin Review)",
+                        'uploaded_at' => now(),
+                        'status' => 'Pending Review',
+                        'admin_notes' => 'Digital Form W-9 filled & signed during registration — awaiting Admin review & A4 PDF approval.',
+                    ]
+                );
+                $missingDocTypes = array_values(array_diff($missingDocTypes, ['w9_form']));
+            } elseif ($request->boolean('send_w9_email')) {
+                $w9Recipient = ($validated['w9_recipient_email'] ?? null) ?: $company->email;
+                $w9 = W9Submission::create([
+                    'company_id' => $company->id,
+                    'recipient_email' => strtolower(trim($w9Recipient)),
+                    'line1_name' => $company->legal_name,
+                    'line2_business_name' => $company->dba_name,
+                    'address_line' => $company->address,
+                    'requester_name_address' => $defaultRequester,
+                    'tin_type' => 'ein',
+                    'status' => 'Sent',
+                    'created_by' => $userId,
+                ]);
+                $generatedW9LinkUrl = route('public.w9.show', ['token' => $w9->token]);
+
+                try {
+                    Mail::to($w9->recipient_email)->send(new W9RequestMail(
+                        company: $company,
+                        w9: $w9,
+                        signUrl: $generatedW9LinkUrl,
+                    ));
+                } catch (\Throwable) {
+                    // Link is still saved and presented to admin
                 }
             }
 
@@ -491,7 +568,8 @@ class RegistrationController extends Controller
         return redirect()
             ->route('admin.companies.show', $company)
             ->with('success', $flash)
-            ->with('generatedUploadLink', $generatedLinkUrl);
+            ->with('generatedUploadLink', $generatedLinkUrl)
+            ->with('generatedW9Link', $generatedW9LinkUrl);
     }
 
     public function driverCreate(Request $request): Response

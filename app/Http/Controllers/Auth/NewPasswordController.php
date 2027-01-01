@@ -48,8 +48,16 @@ class NewPasswordController extends Controller
             function ($user) use ($request) {
                 $user->forceFill([
                     'password' => Hash::make($request->password),
+                    'must_change_password' => false,
                     'remember_token' => Str::random(60),
                 ])->save();
+
+                \App\Models\AuthActivityLog::logEvent(
+                    userId: $user->id,
+                    identifier: $user->email,
+                    eventType: 'password_reset_completed',
+                    notes: 'User reset password via emailed reset link',
+                );
 
                 event(new PasswordReset($user));
             }

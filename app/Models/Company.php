@@ -133,6 +133,16 @@ class Company extends Model
         return $this->hasMany(CompanyDocument::class);
     }
 
+    public function w9Submissions(): HasMany
+    {
+        return $this->hasMany(W9Submission::class)->latest();
+    }
+
+    public function latestW9Submission(): HasOne
+    {
+        return $this->hasOne(W9Submission::class)->latestOfMany();
+    }
+
     public function drivers(): HasMany
     {
         return $this->hasMany(Driver::class);

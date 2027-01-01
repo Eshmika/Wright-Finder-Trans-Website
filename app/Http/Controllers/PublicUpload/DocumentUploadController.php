@@ -8,6 +8,7 @@ use App\Models\CompanyDocument;
 use App\Models\DocumentUploadLink;
 use App\Models\Driver;
 use App\Models\DriverDocument;
+use App\Models\W9Submission;
 use App\Services\GoogleDriveService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -30,11 +31,31 @@ class DocumentUploadController extends Controller
             ]);
         }
 
+        $w9SignUrl = null;
+        $latestW9 = null;
+
         if ($link->target_type === 'company') {
-            $target = Company::with('documents')->findOrFail($link->target_id);
+            $target = Company::with(['documents', 'latestW9Submission'])->findOrFail($link->target_id);
             $documentTypes = Company::ALL_DOCUMENT_TYPES;
             $targetName = $target->legal_name;
             $targetUid = $target->company_uid;
+
+            // Ensure a digital W-9 link is always available for the owner to complete & sign online
+            $latestW9 = $target->latestW9Submission;
+            if (! $latestW9 || ($latestW9->isExpired() && $latestW9->status !== 'Approved')) {
+                $wft = Company::findOrCreateWftCompany();
+                $latestW9 = W9Submission::create([
+                    'company_id' => $target->id,
+                    'recipient_email' => $link->recipient_email ?: $target->email,
+                    'line1_name' => $target->legal_name,
+                    'line2_business_name' => $target->dba_name,
+                    'address_line' => $target->address,
+                    'requester_name_address' => trim("{$wft->legal_name}\n{$wft->address}\n{$wft->phone}"),
+                    'tin_type' => 'ein',
+                    'status' => 'Sent',
+                ]);
+            }
+            $w9SignUrl = route('public.w9.show', ['token' => $latestW9->token]);
         } else {
             $target = Driver::with('documents')->findOrFail($link->target_id);
             $documentTypes = Driver::ALL_DOCUMENT_TYPES;
@@ -49,6 +70,8 @@ class DocumentUploadController extends Controller
             'targetUid' => $targetUid,
             'documents' => $target->documents,
             'documentTypes' => $documentTypes,
+            'w9SignUrl' => $w9SignUrl,
+            'latestW9' => $latestW9,
             'flashSuccess' => session('success'),
         ]);
     }
