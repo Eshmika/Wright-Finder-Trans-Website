@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\CompanyController;
+use App\Http\Controllers\Admin\CompanyW9Controller;
 use App\Http\Controllers\Admin\DispatcherController;
 use App\Http\Controllers\Admin\DriverController;
 use App\Http\Controllers\Admin\InvoiceController;
@@ -12,6 +13,7 @@ use App\Http\Controllers\Driver\DriverAuthController;
 use App\Http\Controllers\Driver\DriverPortalController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PublicUpload\DocumentUploadController;
+use App\Http\Controllers\PublicUpload\PublicW9Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -26,6 +28,10 @@ Route::get('/upload-documents/{token}', [DocumentUploadController::class, 'show'
     ->name('public.document-upload.show');
 Route::post('/upload-documents/{token}', [DocumentUploadController::class, 'upload'])
     ->name('public.document-upload.upload');
+
+// Public digital IRS Form W-9 (Rev. March 2024) fill & e-sign link
+Route::get('/w9/{token}', [PublicW9Controller::class, 'show'])->name('public.w9.show');
+Route::post('/w9/{token}', [PublicW9Controller::class, 'submit'])->name('public.w9.submit');
 
 // Public shareable Dynamic Invoice link (PDF Download, Print, Share)
 Route::get('/invoices/share/{token}', [InvoiceController::class, 'publicShare'])
@@ -86,6 +92,15 @@ Route::middleware(['auth', 'role:admin,dispatcher'])->group(function () {
         Route::post('/companies/{company}/upload-link', [CompanyController::class, 'sendUploadLink'])->name('companies.upload-link');
         Route::post('/companies/{company}/vehicles', [CompanyController::class, 'storeVehicle'])->name('companies.vehicles.store');
         Route::post('/companies/{company}/link-owner-driver', [CompanyController::class, 'linkOwnerAsDriver'])->name('companies.link-owner-driver');
+
+        // Digital IRS Form W-9 (Rev. March 2024) — Send, Fill, Review, Approve, Export A4 PDF & Upload to Google Drive
+        Route::post('/companies/{company}/w9/send', [CompanyW9Controller::class, 'send'])->name('companies.w9.send');
+        Route::get('/companies/{company}/w9/editor', [CompanyW9Controller::class, 'show'])->name('companies.w9.editor');
+        Route::post('/companies/{company}/w9/save', [CompanyW9Controller::class, 'save'])->name('companies.w9.save');
+        Route::get('/companies/{company}/w9/{w9}', [CompanyW9Controller::class, 'show'])->name('companies.w9.show');
+        Route::post('/companies/{company}/w9/{w9}/approve', [CompanyW9Controller::class, 'approve'])->name('companies.w9.approve');
+        Route::post('/companies/{company}/w9/{w9}/reject', [CompanyW9Controller::class, 'reject'])->name('companies.w9.reject');
+        Route::get('/companies/{company}/w9/{w9}/pdf', [CompanyW9Controller::class, 'exportPdf'])->name('companies.w9.pdf');
 
         // Driver Management Dashboard & Full Driver Profile
         Route::get('/drivers', [DriverController::class, 'index'])->name('drivers.index');

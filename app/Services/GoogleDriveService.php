@@ -117,6 +117,100 @@ class GoogleDriveService
         ]);
     }
 
+    /**
+     * Upload raw binary content (e.g. a server-generated A4 PDF) directly to Google Drive.
+     *
+     * @return array{file_name: string, file_size: int, mime_type: string, google_drive_file_id: ?string, google_drive_url: string, local_path: ?string, storage_driver: string}
+     */
+    public function uploadContent(string $binaryContent, string $fileName, string $mimeType, string $subFolder, string $prefix = ''): array
+    {
+        $safeBase = Str::slug(pathinfo($fileName, PATHINFO_FILENAME));
+        $ext = pathinfo($fileName, PATHINFO_EXTENSION) ?: 'pdf';
+        $finalName = ($prefix ? $prefix.'_' : '').($safeBase ?: 'document').'_'.now()->format('YmdHis').'.'.$ext;
+        $fileSize = strlen($binaryContent);
+
+        $lastError = null;
+
+        // Option 1: Google Apps Script Web App bridge
+        $appsScriptUrl = config('services.google_drive.apps_script_url');
+        if ($appsScriptUrl) {
+            try {
+                $response = Http::timeout(45)->post($appsScriptUrl, [
+                    'folderId' => $this->rootFolderId,
+                    'subFolder' => $subFolder,
+                    'fileName' => $finalName,
+                    'mimeType' => $mimeType,
+                    'contentBase64' => base64_encode($binaryContent),
+                ]);
+
+                if ($response->successful() && $response->json('success') && $response->json('fileId')) {
+                    $fileId = (string) $response->json('fileId');
+                    $webViewLink = (string) ($response->json('webViewLink') ?: "https://drive.google.com/file/d/{$fileId}/view?usp=sharing");
+
+                    return [
+                        'file_name' => $finalName,
+                        'file_size' => $fileSize,
+                        'mime_type' => $mimeType,
+                        'google_drive_file_id' => $fileId,
+                        'google_drive_url' => $webViewLink,
+                        'local_path' => null,
+                        'storage_driver' => 'google_drive',
+                    ];
+                }
+
+                $lastError = $response->json('error') ?: "HTTP {$response->status()} from Google Apps Script.";
+                Log::error('Google Drive Apps Script binary upload failed.', [
+                    'status' => $response->status(),
+                    'body' => substr($response->body(), 0, 500),
+                ]);
+            } catch (\Throwable $e) {
+                $lastError = $e->getMessage();
+                Log::error('Google Drive Apps Script binary exception.', ['error' => $e->getMessage()]);
+            }
+        }
+
+        // Option 2: Direct Google Drive REST API v3
+        $accessToken = $this->getAccessToken();
+        if ($accessToken) {
+            try {
+                $targetFolderId = $this->ensureSubFolder($accessToken, $subFolder, $this->rootFolderId);
+                $uploaded = $this->multipartUploadBinary($accessToken, $binaryContent, $finalName, $mimeType, $targetFolderId);
+
+                if ($uploaded && ! empty($uploaded['id'])) {
+                    $fileId = $uploaded['id'];
+                    $this->makeFileReadableByLink($accessToken, $fileId);
+                    $webViewLink = $uploaded['webViewLink'] ?? "https://drive.google.com/file/d/{$fileId}/view?usp=sharing";
+
+                    return [
+                        'file_name' => $finalName,
+                        'file_size' => $fileSize,
+                        'mime_type' => $mimeType,
+                        'google_drive_file_id' => $fileId,
+                        'google_drive_url' => $webViewLink,
+                        'local_path' => null,
+                        'storage_driver' => 'google_drive',
+                    ];
+                }
+
+                $lastError = 'Google Drive API did not return a file ID.';
+            } catch (\Throwable $e) {
+                $lastError = $e->getMessage();
+                Log::error('Google Drive API binary upload failed.', [
+                    'error' => $e->getMessage(),
+                    'file' => $finalName,
+                ]);
+            }
+        }
+
+        $reason = $lastError
+            ? "Google Drive upload failed: {$lastError}"
+            : 'Google Drive is not configured. Please set GOOGLE_DRIVE_APPS_SCRIPT_URL (or valid Service Account / OAuth2 credentials) in .env.';
+
+        throw ValidationException::withMessages([
+            'file' => [$reason],
+        ]);
+    }
+
     public function isConfigured(): bool
     {
         if (! empty(config('services.google_drive.apps_script_url'))) {
@@ -269,12 +363,22 @@ class GoogleDriveService
 
     private function multipartUpload(string $accessToken, UploadedFile $file, string $fileName, string $mimeType, string $parentId): ?array
     {
+        return $this->multipartUploadBinary(
+            $accessToken,
+            (string) file_get_contents($file->getRealPath()),
+            $fileName,
+            $mimeType,
+            $parentId
+        );
+    }
+
+    private function multipartUploadBinary(string $accessToken, string $fileContent, string $fileName, string $mimeType, string $parentId): ?array
+    {
         $boundary = 'wft_boundary_'.Str::random(16);
         $metadata = json_encode([
             'name' => $fileName,
             'parents' => [$parentId],
         ]);
-        $fileContent = file_get_contents($file->getRealPath());
 
         $body = "--{$boundary}\r\n"
             ."Content-Type: application/json; charset=UTF-8\r\n\r\n"

@@ -28,8 +28,10 @@ interface Props {
     trailerOwnershipTypes: string[];
     vehicleStatuses: string[];
     expenseTypeLabels: Record<string, string>;
+    isAdmin?: boolean;
     flashSuccess?: string | null;
     generatedUploadLink?: string | null;
+    generatedW9Link?: string | null;
 }
 
 function statusPill(status: string) {
@@ -54,12 +56,22 @@ export default function CompanyShow({
     trailerOwnershipTypes,
     vehicleStatuses,
     expenseTypeLabels,
+    isAdmin = false,
     flashSuccess,
     generatedUploadLink,
+    generatedW9Link,
 }: Props) {
     const [uploadType, setUploadType] = useState<string | null>(null);
     const [reviewDoc, setReviewDoc] = useState<CompanyDoc | null>(null);
     const [showVehicleModal, setShowVehicleModal] = useState(false);
+    const [showSendW9Box, setShowSendW9Box] = useState(false);
+
+    const w9SendForm = useForm({
+        recipient_email: company.email || "",
+        message: `Please complete and digitally sign IRS Form W-9 (Rev. March 2024) for ${company.legal_name}.`,
+    });
+
+    const latestW9 = company.latest_w9_submission || null;
 
     const uploadForm = useForm<{
         document_type: string;
@@ -166,6 +178,32 @@ export default function CompanyShow({
                 {flashSuccess && (
                     <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800">
                         {flashSuccess}
+                    </div>
+                )}
+
+                {generatedW9Link && (
+                    <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-950 space-y-1.5">
+                        <div className="font-bold">Digital Form W-9 Signing Link Ready (emailed to owner — or copy to share):</div>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <code className="bg-white px-3 py-1.5 rounded-lg border border-rose-200 text-[11px] break-all">
+                                {generatedW9Link}
+                            </code>
+                            <button
+                                type="button"
+                                onClick={() => navigator.clipboard?.writeText(generatedW9Link)}
+                                className="px-3 py-1.5 rounded-lg bg-vivid-red text-white font-bold text-[11px]"
+                            >
+                                Copy W-9 Link
+                            </button>
+                            <a
+                                href={generatedW9Link}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="px-3 py-1.5 rounded-lg bg-dark-blue text-white font-bold text-[11px]"
+                            >
+                                Open Form W-9
+                            </a>
+                        </div>
                     </div>
                 )}
 
@@ -366,6 +404,53 @@ export default function CompanyShow({
                                                     </span>
                                                 </td>
                                                 <td className="py-3.5 text-right whitespace-nowrap space-x-2">
+                                                    {key === "w9_form" && (
+                                                        <>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setShowSendW9Box((v) => !v)}
+                                                                className="px-3 py-1.5 rounded-lg bg-dark-blue text-white hover:bg-dark-purple font-bold transition"
+                                                            >
+                                                                Send W-9 to Sign
+                                                            </button>
+                                                            {latestW9 && latestW9.status === "Submitted" ? (
+                                                                <Link
+                                                                    href={route("admin.companies.w9.show", [company.id, latestW9.id])}
+                                                                    className="inline-block px-3 py-1.5 rounded-lg bg-vivid-red text-white hover:bg-red-700 font-bold transition"
+                                                                >
+                                                                    {isAdmin ? "Review & Approve W-9" : "View Submitted W-9"}
+                                                                </Link>
+                                                            ) : latestW9 && latestW9.status === "Approved" ? (
+                                                                <>
+                                                                    <Link
+                                                                        href={route("admin.companies.w9.show", [company.id, latestW9.id])}
+                                                                        className="inline-block px-3 py-1.5 rounded-lg border border-emerald-600 text-emerald-700 hover:bg-emerald-50 font-bold transition"
+                                                                    >
+                                                                        View W-9
+                                                                    </Link>
+                                                                    <a
+                                                                        href={`${route("admin.companies.w9.pdf", [company.id, latestW9.id])}?download=1`}
+                                                                        target="_blank"
+                                                                        rel="noreferrer"
+                                                                        className="inline-block px-3 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 font-bold transition"
+                                                                    >
+                                                                        A4 PDF
+                                                                    </a>
+                                                                </>
+                                                            ) : (
+                                                                <Link
+                                                                    href={
+                                                                        latestW9
+                                                                            ? route("admin.companies.w9.show", [company.id, latestW9.id])
+                                                                            : route("admin.companies.w9.editor", company.id)
+                                                                    }
+                                                                    className="inline-block px-3 py-1.5 rounded-lg border border-vivid-red text-vivid-red hover:bg-vivid-red hover:text-white font-bold transition"
+                                                                >
+                                                                    Fill &amp; Sign W-9
+                                                                </Link>
+                                                            )}
+                                                        </>
+                                                    )}
                                                     <button
                                                         type="button"
                                                         onClick={() => {
@@ -395,6 +480,63 @@ export default function CompanyShow({
                                 </tbody>
                             </table>
                         </div>
+
+                        {showSendW9Box && (
+                            <form
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    w9SendForm.post(route("admin.companies.w9.send", company.id), {
+                                        onSuccess: () => setShowSendW9Box(false),
+                                    });
+                                }}
+                                className="p-4 rounded-2xl bg-rose-50/60 border border-rose-200 space-y-3"
+                            >
+                                <div className="flex items-center justify-between">
+                                    <div className="text-xs font-extrabold text-dark-blue">
+                                        Email Digital IRS Form W-9 (Rev. March 2024) to Sign &amp; Complete
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowSendW9Box(false)}
+                                        className="text-xs font-bold text-slate-500"
+                                    >
+                                        Close
+                                    </button>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                                    <div>
+                                        <label className="block text-[10px] font-bold uppercase text-slate-600 mb-1">
+                                            Recipient Email *
+                                        </label>
+                                        <input
+                                            type="email"
+                                            required
+                                            value={w9SendForm.data.recipient_email}
+                                            onChange={(e) => w9SendForm.setData("recipient_email", e.target.value)}
+                                            className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-xs text-slate-800"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[10px] font-bold uppercase text-slate-600 mb-1">
+                                            Message (Optional)
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={w9SendForm.data.message}
+                                            onChange={(e) => w9SendForm.setData("message", e.target.value)}
+                                            className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-xs text-slate-800"
+                                        />
+                                    </div>
+                                    <button
+                                        type="submit"
+                                        disabled={w9SendForm.processing}
+                                        className="h-10 px-5 rounded-xl bg-vivid-red hover:bg-red-700 text-white text-xs font-bold transition"
+                                    >
+                                        {w9SendForm.processing ? "Sending W-9 Email..." : "Send Digital W-9 Link"}
+                                    </button>
+                                </div>
+                            </form>
+                        )}
 
                         {uploadType && (
                             <form onSubmit={submitUpload} className="p-4 rounded-2xl bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">

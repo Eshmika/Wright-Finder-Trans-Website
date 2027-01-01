@@ -31,6 +31,8 @@ class CompanyController extends Controller
     {
         $company->load([
             'documents.reviewer:id,name',
+            'latestW9Submission.reviewer:id,name',
+            'w9Submissions.reviewer:id,name',
             'drivers.currentVehicle:id,vehicle_uid,unit_number,vehicle_type',
             'drivers.activePaymentSetup',
             'ownerDriver:id,driver_uid,full_legal_name,email,owner_company_id',
@@ -63,8 +65,10 @@ class CompanyController extends Controller
             'vehicleStatuses' => Vehicle::STATUSES,
             'expenseTypeLabels' => CompanyExpensePreference::EXPENSE_TYPES,
             'googleDriveConfigured' => $this->driveService->isConfigured(),
+            'isAdmin' => request()->user()?->isAdmin() ?? false,
             'flashSuccess' => session('success'),
             'generatedUploadLink' => session('generatedUploadLink'),
+            'generatedW9Link' => session('generatedW9Link'),
         ]);
     }
 

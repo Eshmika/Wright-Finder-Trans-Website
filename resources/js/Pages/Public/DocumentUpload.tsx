@@ -26,6 +26,8 @@ interface Props {
     targetUid?: string;
     documents?: DocRecord[];
     documentTypes?: Record<string, string>;
+    w9SignUrl?: string | null;
+    latestW9?: any | null;
     flashSuccess?: string | null;
 }
 
@@ -36,6 +38,8 @@ export default function PublicDocumentUpload({
     targetUid,
     documents = [],
     documentTypes = {},
+    w9SignUrl,
+    latestW9,
     flashSuccess,
 }: Props) {
     const [activeType, setActiveType] = useState<string | null>(null);
@@ -132,16 +136,30 @@ export default function PublicDocumentUpload({
                                                     )}
                                                 </div>
 
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setActiveType(isOpen ? null : key);
-                                                        setData({ document_type: key, file: null, expires_at: doc?.expires_at || "" });
-                                                    }}
-                                                    className="px-4 py-2 rounded-xl bg-dark-blue hover:bg-dark-purple text-white text-xs font-bold transition self-start sm:self-auto"
-                                                >
-                                                    {isOpen ? "Cancel" : doc?.file_name ? "Replace File" : "Upload File"}
-                                                </button>
+                                                <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                                                    {key === "w9_form" && w9SignUrl && (
+                                                        <a
+                                                            href={w9SignUrl}
+                                                            className="px-4 py-2 rounded-xl bg-vivid-red hover:bg-red-700 text-white text-xs font-bold transition shadow-sm"
+                                                        >
+                                                            {latestW9?.status === "Submitted"
+                                                                ? "View Signed W-9"
+                                                                : latestW9?.status === "Approved"
+                                                                  ? "View Approved W-9"
+                                                                  : "Fill & Sign Form W-9 Digitally →"}
+                                                        </a>
+                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setActiveType(isOpen ? null : key);
+                                                            setData({ document_type: key, file: null, expires_at: doc?.expires_at || "" });
+                                                        }}
+                                                        className="px-4 py-2 rounded-xl bg-dark-blue hover:bg-dark-purple text-white text-xs font-bold transition"
+                                                    >
+                                                        {isOpen ? "Cancel" : doc?.file_name ? "Replace File" : "Upload File"}
+                                                    </button>
+                                                </div>
                                             </div>
 
                                             {isOpen && (

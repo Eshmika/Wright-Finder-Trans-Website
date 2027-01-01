@@ -9,6 +9,10 @@ import VehicleFormCard, {
     US_STATES,
     VehicleDraft,
 } from "@/Components/Registration/VehicleFormCard";
+import InteractiveW9Form, {
+    emptyW9Data,
+    W9FormData,
+} from "@/Components/W9/InteractiveW9Form";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { Head, Link, router, useForm } from "@inertiajs/react";
 import { useState } from "react";
@@ -115,6 +119,9 @@ export default function BusinessRegistration({
     const [step, setStep] = useState<StepNum>(initialStep);
     const [confirmed, setConfirmed] = useState(false);
     const [savingDraft, setSavingDraft] = useState(false);
+    const [showW9Modal, setShowW9Modal] = useState(false);
+    const [w9Draft, setW9Draft] = useState<W9FormData>(emptyW9Data());
+    const [w9ModalError, setW9ModalError] = useState<string | null>(null);
     const [usdotDuplicate, setUsdotDuplicate] = useState<{
         exists: boolean;
         company?: { id: number; company_uid: string; legal_name: string };
@@ -135,6 +142,9 @@ export default function BusinessRegistration({
         documents: Record<string, { file: File | null; expires_at: string }>;
         send_owner_upload_link: boolean;
         owner_link_email: string;
+        send_w9_email: boolean;
+        w9_recipient_email: string;
+        w9_data: W9FormData | null;
         vehicles: VehicleDraft[];
         drivers: InitialDriverDraft[];
         payment_options: PaymentOptionsDraft;
@@ -156,6 +166,9 @@ export default function BusinessRegistration({
         },
         send_owner_upload_link: Boolean(p.send_owner_upload_link),
         owner_link_email: p.owner_link_email || "",
+        send_w9_email: Boolean(p.send_w9_email),
+        w9_recipient_email: p.w9_recipient_email || "",
+        w9_data: null,
         vehicles: Array.isArray(p.vehicles) ? p.vehicles : [],
         drivers: Array.isArray(p.drivers)
             ? p.drivers.map((d: any) => ({ ...emptyDriver(), ...d, pay_agreement: null }))
@@ -325,12 +338,12 @@ export default function BusinessRegistration({
     ];
 
     const missingRequiredCount = requiredDocuments.filter(
-        (key) => !data.documents[key]?.file,
+        (key) => !data.documents[key]?.file && !(key === "w9_form" && Boolean(data.w9_data)),
     ).length;
 
-    const uploadedDocCount = Object.values(data.documents).filter(
-        (d) => d?.file,
-    ).length;
+    const uploadedDocCount =
+        Object.values(data.documents).filter((d) => d?.file).length +
+        (data.w9_data && !data.documents.w9_form?.file ? 1 : 0);
 
     const totalTrailers = data.vehicles.filter(
         (v) =>
@@ -671,7 +684,8 @@ export default function BusinessRegistration({
                                         {Object.entries(documentTypes).map(([key, label]) => {
                                             const isReq = requiredDocuments.includes(key);
                                             const doc = data.documents[key];
-                                            const uploaded = Boolean(doc?.file);
+                                            const isDigitalW9Signed = key === "w9_form" && Boolean(data.w9_data);
+                                            const uploaded = Boolean(doc?.file) || isDigitalW9Signed;
                                             return (
                                                 <tr key={key} className="hover:bg-slate-50/50">
                                                     <td className="py-3.5 px-4">
@@ -680,11 +694,21 @@ export default function BusinessRegistration({
                                                             {isReq && <span className="text-vivid-red">*</span>}
                                                         </div>
                                                         <div className="text-[10px] text-slate-400">
-                                                            {isReq ? "Required" : "Optional if applicable"}
+                                                            {key === "w9_form"
+                                                                ? "Fill & e-sign IRS Form W-9 digitally or email to owner"
+                                                                : isReq
+                                                                  ? "Required"
+                                                                  : "Optional if applicable"}
                                                         </div>
                                                     </td>
                                                     <td className="py-3.5 px-4 text-slate-600 max-w-[200px] truncate">
-                                                        {uploaded ? doc.file?.name : "—"}
+                                                        {isDigitalW9Signed
+                                                            ? `Digital W-9 Signed (${data.w9_data?.line1_name})`
+                                                            : doc?.file
+                                                              ? doc.file.name
+                                                              : data.send_w9_email && key === "w9_form"
+                                                                ? "Will email digital W-9 to sign"
+                                                                : "—"}
                                                     </td>
                                                     <td className="py-3.5 px-4">
                                                         <input
@@ -701,15 +725,44 @@ export default function BusinessRegistration({
                                                             className={`inline-flex px-2.5 py-1 rounded-full text-[11px] font-bold border ${
                                                                 uploaded
                                                                     ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                                                    : "bg-rose-50 text-vivid-red border-rose-200"
+                                                                    : data.send_w9_email && key === "w9_form"
+                                                                      ? "bg-amber-50 text-amber-800 border-amber-200"
+                                                                      : "bg-rose-50 text-vivid-red border-rose-200"
                                                             }`}
                                                         >
-                                                            {uploaded ? "Uploaded" : "Missing"}
+                                                            {isDigitalW9Signed
+                                                                ? "Signed Digitally"
+                                                                : doc?.file
+                                                                  ? "Uploaded"
+                                                                  : data.send_w9_email && key === "w9_form"
+                                                                    ? "Email to Sign"
+                                                                    : "Missing"}
                                                         </span>
                                                     </td>
-                                                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                                                    <td className="py-3.5 px-4 text-right whitespace-nowrap space-x-2">
+                                                        {key === "w9_form" && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setW9ModalError(null);
+                                                                    setW9Draft(
+                                                                        data.w9_data ||
+                                                                            emptyW9Data({
+                                                                                line1_name: data.legal_name,
+                                                                                line2_business_name: data.dba_name,
+                                                                                address_line: data.address,
+                                                                                requester_name_address: "Wright Finder Trans LLC",
+                                                                            }),
+                                                                    );
+                                                                    setShowW9Modal(true);
+                                                                }}
+                                                                className="inline-flex items-center px-3.5 py-1.5 rounded-lg bg-vivid-red hover:bg-red-700 text-white text-xs font-bold transition shadow-sm"
+                                                            >
+                                                                {isDigitalW9Signed ? "Edit Digital W-9" : "Fill & Sign W-9"}
+                                                            </button>
+                                                        )}
                                                         <label className="cursor-pointer inline-flex items-center px-3.5 py-1.5 rounded-lg border border-dark-blue text-dark-blue hover:bg-dark-blue hover:text-white text-xs font-bold transition">
-                                                            <span>{uploaded ? "Replace" : "Upload File"}</span>
+                                                            <span>{doc?.file ? "Replace" : "Upload File"}</span>
                                                             <input
                                                                 type="file"
                                                                 accept=".pdf,.jpg,.jpeg,.png,.webp"
@@ -728,6 +781,121 @@ export default function BusinessRegistration({
                                     </tbody>
                                 </table>
                             </div>
+
+                            {/* Email Digital Form W-9 Option */}
+                            <div className="rounded-2xl border border-rose-200 bg-rose-50/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                <label className="flex items-start gap-3 cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={data.send_w9_email}
+                                        disabled={Boolean(data.w9_data)}
+                                        onChange={(e) =>
+                                            setData("send_w9_email", e.target.checked)
+                                        }
+                                        className="mt-0.5 rounded border-slate-300 text-vivid-red focus:ring-vivid-red"
+                                    />
+                                    <div>
+                                        <div className="text-xs font-bold text-slate-900">
+                                            Email Digital Form W-9 (Rev. March 2024) to Owner to Complete &amp; Sign
+                                        </div>
+                                        <p className="text-[11px] text-slate-600 mt-0.5">
+                                            Automatically emails a secure W-9 signing link so the owner can fill, e-sign, and submit for Admin review &amp; A4 PDF Google Drive export.
+                                        </p>
+                                    </div>
+                                </label>
+
+                                {data.send_w9_email && !data.w9_data && (
+                                    <input
+                                        type="email"
+                                        value={data.w9_recipient_email || data.email}
+                                        onChange={(e) => setData("w9_recipient_email", e.target.value)}
+                                        placeholder="owner@company.com"
+                                        className="h-10 w-full sm:w-64 rounded-xl border border-slate-300 bg-white px-3 text-xs text-slate-800"
+                                    />
+                                )}
+                            </div>
+
+                            {/* Digital W-9 Modal */}
+                            {showW9Modal && (
+                                <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-start justify-center overflow-y-auto p-4 sm:p-8">
+                                    <div className="bg-slate-100 rounded-3xl max-w-4xl w-full shadow-2xl overflow-hidden border border-slate-300">
+                                        <div className="bg-dark-blue px-6 py-4 flex items-center justify-between text-white">
+                                            <div>
+                                                <div className="text-sm font-extrabold">
+                                                    Fill &amp; Sign IRS Form W-9 (Rev. March 2024) Digitally
+                                                </div>
+                                                <div className="text-[11px] text-white/75">
+                                                    Filled data saves to the database for Admin review, A4 PDF export, and Google Drive upload.
+                                                </div>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowW9Modal(false)}
+                                                className="px-3 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-bold"
+                                            >
+                                                Close
+                                            </button>
+                                        </div>
+
+                                        <div className="p-4 sm:p-6 space-y-4">
+                                            {w9ModalError && (
+                                                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-vivid-red">
+                                                    {w9ModalError}
+                                                </div>
+                                            )}
+
+                                            <InteractiveW9Form
+                                                value={w9Draft}
+                                                onChange={(next) => setW9Draft(next)}
+                                            />
+
+                                            <div className="flex justify-end gap-2 pt-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setShowW9Modal(false)}
+                                                    className="px-5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700"
+                                                >
+                                                    Cancel
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        const tinDigits =
+                                                            w9Draft.tin_type === "ssn"
+                                                                ? w9Draft.ssn_digits.replace(/\D/g, "")
+                                                                : w9Draft.ein_digits.replace(/\D/g, "");
+                                                        if (!w9Draft.line1_name.trim() || !w9Draft.address_line.trim() || !w9Draft.city_state_zip.trim()) {
+                                                            setW9ModalError("Please fill Line 1 (Name), Line 5 (Address), and Line 6 (City, State, ZIP).");
+                                                            return;
+                                                        }
+                                                        if (w9Draft.tax_classification === "llc" && !w9Draft.llc_tax_code) {
+                                                            setW9ModalError("Please select the LLC tax classification code (C, S, or P).");
+                                                            return;
+                                                        }
+                                                        if (tinDigits.length !== 9) {
+                                                            setW9ModalError(`Please enter all 9 digits for your ${w9Draft.tin_type.toUpperCase()}.`);
+                                                            return;
+                                                        }
+                                                        if (!w9Draft.signature_data && !w9Draft.signature_typed_name.trim()) {
+                                                            setW9ModalError("Please draw or type your signature before saving.");
+                                                            return;
+                                                        }
+                                                        setData((prev) => ({
+                                                            ...prev,
+                                                            w9_data: w9Draft,
+                                                            send_w9_email: false,
+                                                        }));
+                                                        setShowW9Modal(false);
+                                                    }}
+                                                    className="px-6 py-2.5 rounded-xl bg-vivid-red hover:bg-red-700 text-white text-xs font-extrabold shadow-sm"
+                                                >
+                                                    Save Signed Form W-9
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
 
                             <div className="rounded-2xl border border-blue-200 bg-blue-50/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                                 <label className="flex items-start gap-3 cursor-pointer">
