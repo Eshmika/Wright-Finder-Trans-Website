@@ -1,3 +1,4 @@
+import { US_STATES } from "@/Components/Registration/VehicleFormCard";
 import { Head, Link, router, useForm } from "@inertiajs/react";
 import { ReactNode, useState } from "react";
 
@@ -63,6 +64,13 @@ function expiryState(expiresAt?: string | null): "expired" | "expiring" | null {
     return null;
 }
 
+function formatPhone(raw: string): string {
+    const digits = raw.replace(/\D/g, "").slice(0, 10);
+    if (digits.length <= 3) return digits;
+    if (digits.length <= 6) return `(${digits.slice(0, 3)}) ${digits.slice(3)}`;
+    return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+}
+
 const QUICK_EXPENSE_CHIPS = [
     { key: "gas_fuel", label: "Gas / Fuel" },
     { key: "credit", label: "Credit" },
@@ -126,7 +134,25 @@ export default function DriverPortal({
 }: Props) {
     const [section, setSection] = useState<PortalSection>("dashboard");
     const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+    const [editingProfile, setEditingProfile] = useState(false);
     const [gpsStatus, setGpsStatus] = useState<string>("");
+
+    const profileForm = useForm({
+        date_of_birth: driver.date_of_birth || "",
+        phone: driver.phone || "",
+        email: driver.email || "",
+        address: driver.address || "",
+        emergency_contact_name: driver.emergency_contact_name || "",
+        emergency_contact_relationship: driver.emergency_contact_relationship || "",
+        emergency_contact_phone: driver.emergency_contact_phone || "",
+        license_number: driver.license_number || "",
+        license_state: driver.license_state || "GA",
+        license_category: driver.license_category || "CDL",
+        license_class: driver.license_class || "Class A",
+        restrictions: driver.restrictions || "",
+        license_expires_at: driver.license_expires_at || "",
+        medical_card_expires_at: driver.medical_card_expires_at || "",
+    });
 
     const credForm = useForm({
         username: account.username || "",
@@ -166,7 +192,11 @@ export default function DriverPortal({
         receipt_image: null,
     });
 
-    const msgForm = useForm({ subject: "", body: "" });
+    const msgForm = useForm<{ subject: string; body: string; attachment: File | null }>({
+        subject: "",
+        body: "",
+        attachment: null,
+    });
 
     const captureGps = () => {
         if (!navigator.geolocation) {
@@ -681,26 +711,262 @@ export default function DriverPortal({
                                                     Permanent Driver ID: {driver.driver_uid} &bull; Dedicated Driver Login: @{account.username}
                                                 </p>
                                             </div>
-                                            <span className="px-3 py-1 rounded-full bg-white/15 text-[11px] font-bold">
-                                                {driver.status}
-                                            </span>
-                                        </div>
-                                        <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-5 text-slate-700">
-                                            <div className="space-y-2">
-                                                <div><span className="text-slate-400">Full Name:</span> <strong>{driver.full_legal_name}</strong></div>
-                                                <div><span className="text-slate-400">Company:</span> <strong>{driver.company?.legal_name || "Wright Finder Trans LLC"}</strong></div>
-                                                <div><span className="text-slate-400">Email:</span> {driver.email}</div>
-                                                <div><span className="text-slate-400">Phone:</span> {driver.phone}</div>
-                                                <div><span className="text-slate-400">Address:</span> {driver.address}</div>
-                                            </div>
-                                            <div className="space-y-2">
-                                                <div><span className="text-slate-400">License:</span> <strong>{driver.license_category} ({driver.license_class}) #{driver.license_number}</strong></div>
-                                                <div><span className="text-slate-400">License Expiration:</span> {driver.license_expires_at}</div>
-                                                <div><span className="text-slate-400">Medical Card Expiration:</span> {driver.medical_card_expires_at || "—"}</div>
-                                                <div><span className="text-slate-400">Emergency Contact:</span> {driver.emergency_contact_name || "—"} ({driver.emergency_contact_phone || "—"})</div>
-                                                <div><span className="text-slate-400">Last Login:</span> {account.last_login_at ? new Date(account.last_login_at).toLocaleString() : "Just now"}</div>
+                                            <div className="flex items-center gap-2">
+                                                <span className="px-3 py-1 rounded-full bg-white/15 text-[11px] font-bold">
+                                                    {driver.status}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setEditingProfile((v) => !v)}
+                                                    className="px-4 py-1.5 rounded-xl bg-vivid-red hover:bg-red-600 text-white text-xs font-bold transition"
+                                                >
+                                                    {editingProfile ? "Cancel Edit" : "Edit My Profile"}
+                                                </button>
                                             </div>
                                         </div>
+
+                                        {editingProfile ? (
+                                            <form
+                                                onSubmit={(e) => {
+                                                    e.preventDefault();
+                                                    profileForm.patch(route("driver.portal.profile.update"), {
+                                                        onSuccess: () => setEditingProfile(false),
+                                                    });
+                                                }}
+                                                className="p-6 space-y-5"
+                                            >
+                                                {/* Locked Read-Only Identity Fields (Full Name & Company) */}
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-2xl bg-slate-50 border border-slate-200">
+                                                    <div>
+                                                        <label className={LABEL_BASE}>Full Legal Name (Locked — Admin Only)</label>
+                                                        <input
+                                                            disabled
+                                                            value={driver.full_legal_name || ""}
+                                                            className="h-10 w-full rounded-xl border border-slate-200 bg-slate-100 px-3 text-xs font-bold text-slate-500 cursor-not-allowed"
+                                                        />
+                                                    </div>
+                                                    <div>
+                                                        <label className={LABEL_BASE}>Company (Locked — Admin Only)</label>
+                                                        <input
+                                                            disabled
+                                                            value={driver.company?.legal_name || "Wright Finder Trans LLC"}
+                                                            className="h-10 w-full rounded-xl border border-slate-200 bg-slate-100 px-3 text-xs font-bold text-slate-500 cursor-not-allowed"
+                                                        />
+                                                    </div>
+                                                </div>
+
+                                                {/* Editable Contact & Personal Info */}
+                                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                                    <div>
+                                                        <label className={LABEL_BASE}>Date of Birth</label>
+                                                        <input
+                                                            type="date"
+                                                            value={profileForm.data.date_of_birth}
+                                                            onChange={(e) => profileForm.setData("date_of_birth", e.target.value)}
+                                                            className={INPUT_BASE}
+                                                        />
+                                                        {profileForm.errors.date_of_birth && <p className="text-vivid-red font-bold mt-1">{profileForm.errors.date_of_birth}</p>}
+                                                    </div>
+                                                    <div>
+                                                        <label className={LABEL_BASE}>Phone (10 digits) *</label>
+                                                        <input
+                                                            required
+                                                            value={profileForm.data.phone}
+                                                            onChange={(e) => profileForm.setData("phone", formatPhone(e.target.value))}
+                                                            placeholder="(555) 123-4567"
+                                                            className={INPUT_BASE}
+                                                        />
+                                                        {profileForm.errors.phone && <p className="text-vivid-red font-bold mt-1">{profileForm.errors.phone}</p>}
+                                                    </div>
+                                                    <div>
+                                                        <label className={LABEL_BASE}>Email *</label>
+                                                        <input
+                                                            required
+                                                            type="email"
+                                                            value={profileForm.data.email}
+                                                            onChange={(e) => profileForm.setData("email", e.target.value)}
+                                                            className={INPUT_BASE}
+                                                        />
+                                                        {profileForm.errors.email && <p className="text-vivid-red font-bold mt-1">{profileForm.errors.email}</p>}
+                                                    </div>
+                                                    <div className="sm:col-span-3">
+                                                        <label className={LABEL_BASE}>Home Address *</label>
+                                                        <input
+                                                            required
+                                                            value={profileForm.data.address}
+                                                            onChange={(e) => profileForm.setData("address", e.target.value)}
+                                                            className={INPUT_BASE}
+                                                        />
+                                                        {profileForm.errors.address && <p className="text-vivid-red font-bold mt-1">{profileForm.errors.address}</p>}
+                                                    </div>
+                                                </div>
+
+                                                {/* Editable License Details */}
+                                                <div className="pt-4 border-t border-slate-100">
+                                                    <div className="text-[11px] font-extrabold uppercase text-dark-blue mb-3">
+                                                        License &amp; Medical Details
+                                                    </div>
+                                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                                        <div>
+                                                            <label className={LABEL_BASE}>License Category *</label>
+                                                            <div className="h-10 flex items-center gap-4 px-3 rounded-xl border border-slate-300 bg-slate-50/70">
+                                                                {(["CDL", "Driver License"] as const).map((cat) => (
+                                                                    <label key={cat} className="inline-flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
+                                                                        <input
+                                                                            type="radio"
+                                                                            name="driver_license_category"
+                                                                            checked={profileForm.data.license_category === cat}
+                                                                            onChange={() => {
+                                                                                profileForm.setData({
+                                                                                    ...profileForm.data,
+                                                                                    license_category: cat,
+                                                                                    license_class: cat === "CDL" ? "Class A" : "Regular",
+                                                                                });
+                                                                            }}
+                                                                            className="text-vivid-red focus:ring-vivid-red"
+                                                                        />
+                                                                        <span>{cat}</span>
+                                                                    </label>
+                                                                ))}
+                                                            </div>
+                                                        </div>
+                                                        <div>
+                                                            <label className={LABEL_BASE}>License Class</label>
+                                                            <select
+                                                                value={profileForm.data.license_class}
+                                                                disabled={profileForm.data.license_category !== "CDL"}
+                                                                onChange={(e) => profileForm.setData("license_class", e.target.value)}
+                                                                className={`${INPUT_BASE} disabled:bg-slate-100`}
+                                                            >
+                                                                {profileForm.data.license_category === "CDL" ? (
+                                                                    <>
+                                                                        <option value="Class A">Class A (Semi-Truck)</option>
+                                                                        <option value="Class B">Class B (Box / Straight)</option>
+                                                                        <option value="Class C">Class C</option>
+                                                                    </>
+                                                                ) : (
+                                                                    <option value="Regular">Regular U.S. Driver License</option>
+                                                                )}
+                                                            </select>
+                                                        </div>
+                                                        <div>
+                                                            <label className={LABEL_BASE}>License State *</label>
+                                                            <select
+                                                                value={profileForm.data.license_state}
+                                                                onChange={(e) => profileForm.setData("license_state", e.target.value)}
+                                                                className={INPUT_BASE}
+                                                            >
+                                                                {US_STATES.map((st) => (
+                                                                    <option key={st} value={st}>
+                                                                        {st}
+                                                                    </option>
+                                                                ))}
+                                                            </select>
+                                                        </div>
+                                                        <div>
+                                                            <label className={LABEL_BASE}>License Number *</label>
+                                                            <input
+                                                                required
+                                                                value={profileForm.data.license_number}
+                                                                onChange={(e) => profileForm.setData("license_number", e.target.value)}
+                                                                className={INPUT_BASE}
+                                                            />
+                                                        </div>
+                                                        <div>
+                                                            <label className={LABEL_BASE}>License Expiration *</label>
+                                                            <input
+                                                                required
+                                                                type="date"
+                                                                value={profileForm.data.license_expires_at}
+                                                                onChange={(e) => profileForm.setData("license_expires_at", e.target.value)}
+                                                                className={INPUT_BASE}
+                                                            />
+                                                        </div>
+                                                        <div>
+                                                            <label className={LABEL_BASE}>Medical Card Expiration</label>
+                                                            <input
+                                                                type="date"
+                                                                value={profileForm.data.medical_card_expires_at}
+                                                                onChange={(e) => profileForm.setData("medical_card_expires_at", e.target.value)}
+                                                                className={INPUT_BASE}
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                {/* Editable Emergency Contact */}
+                                                <div className="pt-4 border-t border-slate-100">
+                                                    <div className="text-[11px] font-extrabold uppercase text-dark-blue mb-3">
+                                                        Emergency Contact
+                                                    </div>
+                                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                                        <div>
+                                                            <label className={LABEL_BASE}>Emergency Contact Name</label>
+                                                            <input
+                                                                value={profileForm.data.emergency_contact_name}
+                                                                onChange={(e) => profileForm.setData("emergency_contact_name", e.target.value)}
+                                                                placeholder="e.g. Jane Doe"
+                                                                className={INPUT_BASE}
+                                                            />
+                                                        </div>
+                                                        <div>
+                                                            <label className={LABEL_BASE}>Relationship</label>
+                                                            <input
+                                                                value={profileForm.data.emergency_contact_relationship}
+                                                                onChange={(e) => profileForm.setData("emergency_contact_relationship", e.target.value)}
+                                                                placeholder="e.g. Spouse, Sibling"
+                                                                className={INPUT_BASE}
+                                                            />
+                                                        </div>
+                                                        <div>
+                                                            <label className={LABEL_BASE}>Emergency Phone (10 digits)</label>
+                                                            <input
+                                                                value={profileForm.data.emergency_contact_phone}
+                                                                onChange={(e) => profileForm.setData("emergency_contact_phone", formatPhone(e.target.value))}
+                                                                placeholder="(555) 987-6543"
+                                                                className={INPUT_BASE}
+                                                            />
+                                                            {profileForm.errors.emergency_contact_phone && <p className="text-vivid-red font-bold mt-1">{profileForm.errors.emergency_contact_phone}</p>}
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <div className="flex justify-end gap-2 pt-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setEditingProfile(false)}
+                                                        className="px-4 py-2 rounded-xl border border-slate-300 font-bold text-slate-600"
+                                                    >
+                                                        Cancel
+                                                    </button>
+                                                    <button
+                                                        type="submit"
+                                                        disabled={profileForm.processing}
+                                                        className="px-6 py-2 rounded-xl bg-dark-blue hover:bg-dark-purple text-white font-bold border-b-2 border-vivid-red disabled:opacity-60"
+                                                    >
+                                                        {profileForm.processing ? "Saving..." : "Save Profile Changes"}
+                                                    </button>
+                                                </div>
+                                            </form>
+                                        ) : (
+                                            <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-5 text-slate-700">
+                                                <div className="space-y-2">
+                                                    <div><span className="text-slate-400">Full Name:</span> <strong>{driver.full_legal_name}</strong></div>
+                                                    <div><span className="text-slate-400">Company:</span> <strong>{driver.company?.legal_name || "Wright Finder Trans LLC"}</strong></div>
+                                                    <div><span className="text-slate-400">Date of Birth:</span> {driver.date_of_birth || "—"}</div>
+                                                    <div><span className="text-slate-400">Email:</span> {driver.email}</div>
+                                                    <div><span className="text-slate-400">Phone:</span> {driver.phone}</div>
+                                                    <div><span className="text-slate-400">Address:</span> {driver.address}</div>
+                                                </div>
+                                                <div className="space-y-2">
+                                                    <div><span className="text-slate-400">License:</span> <strong>{driver.license_category} ({driver.license_class}) #{driver.license_number} ({driver.license_state})</strong></div>
+                                                    <div><span className="text-slate-400">License Expiration:</span> {driver.license_expires_at}</div>
+                                                    <div><span className="text-slate-400">Medical Card Expiration:</span> {driver.medical_card_expires_at || "—"}</div>
+                                                    <div><span className="text-slate-400">Emergency Contact:</span> {driver.emergency_contact_name || "—"} {driver.emergency_contact_relationship ? `(${driver.emergency_contact_relationship})` : ""} &bull; {driver.emergency_contact_phone || "—"}</div>
+                                                    <div><span className="text-slate-400">Last Login:</span> {account.last_login_at ? new Date(account.last_login_at).toLocaleString() : "Just now"}</div>
+                                                </div>
+                                            </div>
+                                        )}
                                     </div>
 
                                     <form
@@ -1083,12 +1349,47 @@ export default function DriverPortal({
                             {/* 9. INBOX / MESSAGES */}
                             {section === "inbox" && (
                                 <div className="bg-white border border-slate-200/80 rounded-3xl shadow-sm overflow-hidden text-xs">
-                                    <div className="bg-dark-blue px-6 py-4 text-white"><h3 className="text-sm font-bold">Inbox — Message WFT Dispatch &amp; Admin</h3></div>
+                                    <div className="bg-dark-blue px-6 py-4 text-white">
+                                        <h3 className="text-sm font-bold">Inbox — Message WFT Dispatch &amp; Admin</h3>
+                                        <p className="text-[11px] text-white/75">Send messages and attach files (BOLs, receipts, PDFs, photos — saved to Google Drive).</p>
+                                    </div>
                                     <div className="p-6 space-y-4">
-                                        <form onSubmit={(e) => { e.preventDefault(); msgForm.post(route("driver.portal.messages.store"), { onSuccess: () => msgForm.reset() }); }} className="flex flex-col sm:flex-row gap-2">
-                                            <input placeholder="Subject (optional)" value={msgForm.data.subject} onChange={(e) => msgForm.setData("subject", e.target.value)} className="h-10 sm:w-48 rounded-xl border border-slate-300 px-3 text-xs text-slate-800" />
-                                            <input required placeholder="Write a message to WFT..." value={msgForm.data.body} onChange={(e) => msgForm.setData("body", e.target.value)} className="h-10 flex-1 rounded-xl border border-slate-300 px-3 text-xs text-slate-800" />
-                                            <button type="submit" disabled={msgForm.processing} className="h-10 px-5 rounded-xl bg-vivid-red text-white font-bold">Send</button>
+                                        <form
+                                            onSubmit={(e) => {
+                                                e.preventDefault();
+                                                msgForm.post(route("driver.portal.messages.store"), {
+                                                    forceFormData: true,
+                                                    onSuccess: () => msgForm.reset(),
+                                                });
+                                            }}
+                                            className="space-y-2.5"
+                                        >
+                                            <div className="flex flex-col sm:flex-row gap-2">
+                                                <input placeholder="Subject (optional)" value={msgForm.data.subject} onChange={(e) => msgForm.setData("subject", e.target.value)} className="h-10 sm:w-48 rounded-xl border border-slate-300 px-3 text-xs text-slate-800" />
+                                                <input required={!msgForm.data.attachment} placeholder="Write a message to WFT..." value={msgForm.data.body} onChange={(e) => msgForm.setData("body", e.target.value)} className="h-10 flex-1 rounded-xl border border-slate-300 px-3 text-xs text-slate-800" />
+                                                <label className="cursor-pointer h-10 px-3.5 rounded-xl border border-dark-blue/40 bg-slate-50 hover:bg-blue-50 text-dark-blue font-bold inline-flex items-center gap-1.5 whitespace-nowrap">
+                                                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                                        <path strokeLinecap="round" strokeLinejoin="round" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
+                                                    </svg>
+                                                    <span>Attach File</span>
+                                                    <input
+                                                        type="file"
+                                                        accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.webp,.txt"
+                                                        className="hidden"
+                                                        onChange={(e) => msgForm.setData("attachment", e.target.files?.[0] || null)}
+                                                    />
+                                                </label>
+                                                <button type="submit" disabled={msgForm.processing} className="h-10 px-5 rounded-xl bg-vivid-red hover:bg-red-700 text-white font-bold whitespace-nowrap">
+                                                    {msgForm.processing ? "Sending..." : "Send"}
+                                                </button>
+                                            </div>
+                                            {msgForm.data.attachment && (
+                                                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200 text-dark-blue text-[11px] font-bold">
+                                                    <span>Selected file: {msgForm.data.attachment.name}</span>
+                                                    <button type="button" onClick={() => msgForm.setData("attachment", null)} className="text-vivid-red hover:underline ml-1">Remove</button>
+                                                </div>
+                                            )}
+                                            {msgForm.errors.attachment && <p className="text-vivid-red font-bold">{msgForm.errors.attachment}</p>}
                                         </form>
 
                                         <div className="space-y-2.5">
@@ -1099,6 +1400,21 @@ export default function DriverPortal({
                                                         <span className="text-[10px] text-slate-400">{new Date(m.created_at).toLocaleString()}</span>
                                                     </div>
                                                     <p className="text-slate-700 mt-1">{m.body}</p>
+                                                    {m.attachment_google_drive_url && (
+                                                        <div className="mt-2">
+                                                            <a
+                                                                href={m.attachment_google_drive_url}
+                                                                target="_blank"
+                                                                rel="noreferrer"
+                                                                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white border border-dark-blue/30 text-dark-blue hover:bg-dark-blue hover:text-white text-[11px] font-bold transition"
+                                                            >
+                                                                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                                                    <path strokeLinecap="round" strokeLinejoin="round" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
+                                                                </svg>
+                                                                <span>{m.attachment_file_name || "View Attachment"}</span>
+                                                            </a>
+                                                        </div>
+                                                    )}
                                                 </div>
                                             ))}
                                         </div>

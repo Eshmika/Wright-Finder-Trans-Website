@@ -221,14 +221,23 @@ export default function Login({
                     </button>
                 </form>
 
-                <div className="mt-6 border-t border-slate-800 pt-5 text-center">
+                <div className="mt-6 border-t border-slate-800 pt-5 space-y-2.5 text-center">
                     <Link
                         href={route("driver.login")}
                         className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/70 px-4 py-2.5 text-xs font-semibold text-slate-200 transition hover:border-vivid-red/60 hover:bg-slate-800 hover:text-white w-full"
                     >
                         <span>Are you a Driver?</span>
                         <span className="font-bold text-red-400">
-                            Sign in to the Driver Portal &rarr;
+                            Sign in to Driver Portal &rarr;
+                        </span>
+                    </Link>
+                    <Link
+                        href={route("dispatcher.login")}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/70 px-4 py-2.5 text-xs font-semibold text-slate-200 transition hover:border-violet-400/60 hover:bg-slate-800 hover:text-white w-full"
+                    >
+                        <span>Are you a Dispatcher?</span>
+                        <span className="font-bold text-violet-300">
+                            Sign in to Dispatcher Portal &rarr;
                         </span>
                     </Link>
                 </div>

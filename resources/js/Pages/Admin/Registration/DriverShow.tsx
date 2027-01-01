@@ -240,7 +240,11 @@ export default function DriverShow({
         password: "",
     });
 
-    const msgForm = useForm({ subject: "", body: "" });
+    const msgForm = useForm<{ subject: string; body: string; attachment: File | null }>({
+        subject: "",
+        body: "",
+        attachment: null,
+    });
     const statusForm = useForm({ action: "change_status", status: driver.status || "Active", reason: "" });
 
     const formatPhone = (raw: string): string => {
@@ -1285,15 +1289,48 @@ export default function DriverShow({
                         <div className="bg-white border border-slate-200 rounded-3xl shadow-sm overflow-hidden">
                             <div className="bg-dark-blue px-6 py-4">
                                 <h3 className="text-sm font-bold text-white">Driver Inbox Messages</h3>
+                                <p className="text-[11px] text-white/75">Send messages and file attachments (stored in Google Drive) directly with this driver.</p>
                             </div>
                             <div className="p-6 space-y-4">
-                                <form onSubmit={(e) => { e.preventDefault(); msgForm.post(route("admin.drivers.messages.store", driver.id), { onSuccess: () => msgForm.reset() }); }} className="flex flex-col sm:flex-row gap-2">
-                                    <input placeholder="Subject (optional)" value={msgForm.data.subject} onChange={(e) => msgForm.setData("subject", e.target.value)} className="h-10 sm:w-48 rounded-xl border border-slate-300 px-3 text-xs text-slate-800" />
-                                    <input required placeholder="Write a message to driver..." value={msgForm.data.body} onChange={(e) => msgForm.setData("body", e.target.value)} className="h-10 flex-1 rounded-xl border border-slate-300 px-3 text-xs text-slate-800" />
-                                    <button type="submit" disabled={msgForm.processing} className="h-10 px-5 rounded-xl bg-dark-blue text-white font-bold">Send Message</button>
+                                <form
+                                    onSubmit={(e) => {
+                                        e.preventDefault();
+                                        msgForm.post(route("admin.drivers.messages.store", driver.id), {
+                                            forceFormData: true,
+                                            onSuccess: () => msgForm.reset(),
+                                        });
+                                    }}
+                                    className="space-y-2.5"
+                                >
+                                    <div className="flex flex-col sm:flex-row gap-2">
+                                        <input placeholder="Subject (optional)" value={msgForm.data.subject} onChange={(e) => msgForm.setData("subject", e.target.value)} className="h-10 sm:w-48 rounded-xl border border-slate-300 px-3 text-xs text-slate-800" />
+                                        <input required={!msgForm.data.attachment} placeholder="Write a message to driver..." value={msgForm.data.body} onChange={(e) => msgForm.setData("body", e.target.value)} className="h-10 flex-1 rounded-xl border border-slate-300 px-3 text-xs text-slate-800" />
+                                        <label className="cursor-pointer h-10 px-3.5 rounded-xl border border-dark-blue/40 bg-slate-50 hover:bg-blue-50 text-dark-blue font-bold inline-flex items-center gap-1.5 whitespace-nowrap">
+                                            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                                <path strokeLinecap="round" strokeLinejoin="round" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
+                                            </svg>
+                                            <span>Attach File</span>
+                                            <input
+                                                type="file"
+                                                accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.webp,.txt"
+                                                className="hidden"
+                                                onChange={(e) => msgForm.setData("attachment", e.target.files?.[0] || null)}
+                                            />
+                                        </label>
+                                        <button type="submit" disabled={msgForm.processing} className="h-10 px-5 rounded-xl bg-dark-blue hover:bg-dark-purple text-white font-bold whitespace-nowrap">
+                                            {msgForm.processing ? "Sending..." : "Send Message"}
+                                        </button>
+                                    </div>
+                                    {msgForm.data.attachment && (
+                                        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200 text-dark-blue text-[11px] font-bold">
+                                            <span>Selected file: {msgForm.data.attachment.name}</span>
+                                            <button type="button" onClick={() => msgForm.setData("attachment", null)} className="text-vivid-red hover:underline ml-1">Remove</button>
+                                        </div>
+                                    )}
+                                    {msgForm.errors.attachment && <p className="text-vivid-red font-bold">{msgForm.errors.attachment}</p>}
                                 </form>
 
-                                <div className="space-y-2 max-h-60 overflow-y-auto">
+                                <div className="space-y-2 max-h-72 overflow-y-auto">
                                     {driver.messages?.length === 0 ? (
                                         <p className="text-slate-400 text-center py-4">No messages yet.</p>
                                     ) : driver.messages.map((m: any) => (
@@ -1303,6 +1340,21 @@ export default function DriverShow({
                                                 <span className="text-[10px] text-slate-400">{new Date(m.created_at).toLocaleString()}</span>
                                             </div>
                                             <p className="text-slate-700 mt-1">{m.body}</p>
+                                            {m.attachment_google_drive_url && (
+                                                <div className="mt-2">
+                                                    <a
+                                                        href={m.attachment_google_drive_url}
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white border border-dark-blue/30 text-dark-blue hover:bg-dark-blue hover:text-white text-[11px] font-bold transition"
+                                                    >
+                                                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                                            <path strokeLinecap="round" strokeLinejoin="round" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
+                                                        </svg>
+                                                        <span>{m.attachment_file_name || "View Attachment"}</span>
+                                                    </a>
+                                                </div>
+                                            )}
                                         </div>
                                     ))}
                                 </div>

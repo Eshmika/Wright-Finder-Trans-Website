@@ -431,6 +431,29 @@ class DriverManagementAndInvoiceTest extends TestCase
 
         $this->assertEquals(1, DriverExpense::where('driver_id', $driver->id)->where('gps_latitude', 33.7490)->count());
 
+        // Driver updates own profile (phone, address, emergency contact) — Full Name & Company remain strictly locked!
+        $this->patch(route('driver.portal.profile.update'), [
+            'full_legal_name' => 'Hacked Name Attempt',
+            'company_id' => 9999,
+            'phone' => '(404) 555-4141',
+            'email' => 'jordan@driver.com',
+            'address' => '88 Updated St, Atlanta, GA',
+            'emergency_contact_name' => 'Sam Emergency',
+            'emergency_contact_relationship' => 'Brother',
+            'emergency_contact_phone' => '(404) 555-9999',
+            'license_number' => 'GA777',
+            'license_state' => 'GA',
+            'license_category' => 'CDL',
+            'license_class' => 'Class A',
+            'license_expires_at' => '2029-07-07',
+        ])->assertRedirect();
+
+        $driver->refresh();
+        $this->assertEquals('Jordan Portal', $driver->full_legal_name);
+        $this->assertNull($driver->company_id);
+        $this->assertEquals('(404) 555-4141', $driver->phone);
+        $this->assertEquals('Sam Emergency', $driver->emergency_contact_name);
+
         // Driver updates own username via Driver Portal
         $this->post(route('driver.portal.credentials'), [
             'username' => 'jordan.updated',

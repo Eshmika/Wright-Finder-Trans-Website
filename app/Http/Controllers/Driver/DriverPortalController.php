@@ -82,6 +82,70 @@ class DriverPortalController extends Controller
     }
 
     /**
+     * Driver updates their own profile details EXCEPT Full Name and Company (which are locked to Admin).
+     */
+    public function updateProfile(Request $request): RedirectResponse
+    {
+        $account = $this->resolveOwnAccount();
+        $driver = $this->resolveOwnDriver();
+
+        $tenDigitPhoneRule = function (string $attribute, mixed $value, \Closure $fail) {
+            if ($value === null || trim((string) $value) === '') {
+                return;
+            }
+            $digits = preg_replace('/\D+/', '', (string) $value);
+            if (strlen($digits) !== 10) {
+                $fail('Phone number must contain exactly 10 digits.');
+            }
+        };
+
+        $validated = $request->validate([
+            'date_of_birth' => ['nullable', 'date'],
+            'phone' => ['required', 'string', 'max:40', $tenDigitPhoneRule],
+            'email' => [
+                'required',
+                'email',
+                'max:255',
+                Rule::unique('drivers', 'email')->ignore($driver->id),
+                Rule::unique('driver_accounts', 'email')->ignore($account->id),
+            ],
+            'address' => ['required', 'string', 'max:1000'],
+            'emergency_contact_name' => ['nullable', 'string', 'max:255'],
+            'emergency_contact_relationship' => ['nullable', 'string', 'max:80'],
+            'emergency_contact_phone' => ['nullable', 'string', 'max:40', $tenDigitPhoneRule],
+            'license_number' => ['required', 'string', 'max:80'],
+            'license_state' => ['required', 'string', 'max:20'],
+            'license_category' => ['required', Rule::in(['CDL', 'Driver License'])],
+            'license_class' => ['nullable', 'string', 'max:30'],
+            'restrictions' => ['nullable', 'string', 'max:255'],
+            'license_expires_at' => ['required', 'date'],
+            'medical_card_expires_at' => ['nullable', 'date'],
+        ]);
+
+        // Explicitly NEVER modify full_legal_name or company_id
+        $normalizedEmail = strtolower(trim($validated['email']));
+        $validated['email'] = $normalizedEmail;
+
+        $old = $driver->only(array_keys($validated));
+        $driver->update($validated);
+
+        if ($account->email !== $normalizedEmail) {
+            $account->update(['email' => $normalizedEmail]);
+        }
+
+        AuditLog::record(
+            'driver',
+            $driver->id,
+            'Driver Updated Own Profile',
+            "Driver {$driver->driver_uid} updated personal/contact/license details via Driver Portal.",
+            $old,
+            $validated
+        );
+
+        return back()->with('success', 'Your profile details have been updated.');
+    }
+
+    /**
      * Driver resets their own username or password on their dedicated DriverAccount.
      */
     public function updateCredentials(Request $request): RedirectResponse
@@ -249,16 +313,36 @@ class DriverPortalController extends Controller
 
         $validated = $request->validate([
             'subject' => ['nullable', 'string', 'max:255'],
-            'body' => ['required', 'string', 'max:2000'],
+            'body' => ['nullable', 'required_without:attachment', 'string', 'max:2000'],
+            'attachment' => ['nullable', 'file', 'mimes:pdf,doc,docx,xls,xlsx,jpg,jpeg,png,webp,txt', 'max:10240'],
         ]);
+
+        $attachmentMeta = null;
+        if ($request->hasFile('attachment')) {
+            $attachmentMeta = $this->driveService->uploadFile(
+                $request->file('attachment'),
+                "Drivers/{$driver->driver_uid}/Inbox",
+                'inbox_driver'
+            );
+        }
+
+        $bodyText = trim((string) ($validated['body'] ?? ''));
+        if ($bodyText === '' && $attachmentMeta) {
+            $bodyText = "Attached file: {$attachmentMeta['file_name']}";
+        }
 
         PortalMessage::create([
             'driver_id' => $driver->id,
             'sender_user_id' => null,
             'sender_driver_id' => $driver->id,
             'sender_role' => 'driver',
-            'subject' => $validated['subject'] ?: 'Message from Driver',
-            'body' => $validated['body'],
+            'subject' => ($validated['subject'] ?? null) ?: 'Message from Driver',
+            'body' => $bodyText,
+            'attachment_file_name' => $attachmentMeta['file_name'] ?? null,
+            'attachment_mime_type' => $attachmentMeta['mime_type'] ?? null,
+            'attachment_file_size' => $attachmentMeta['file_size'] ?? null,
+            'attachment_google_drive_file_id' => $attachmentMeta['google_drive_file_id'] ?? null,
+            'attachment_google_drive_url' => $attachmentMeta['google_drive_url'] ?? null,
         ]);
 
         return back()->with('success', 'Message sent to WFT Dispatch / Admin.');
