@@ -1273,9 +1273,9 @@ export default function DriverShow({
                                             <div className="text-[11px] font-extrabold uppercase text-dark-blue mb-2">Login Activity, Resets &amp; Suspension Log</div>
                                             <div className="space-y-1.5 max-h-48 overflow-y-auto">
                                                 {authLogs.map((log: any) => (
-                                                    <div key={log.id} className="flex justify-between p-2 rounded-lg bg-slate-50 border border-slate-100">
+                                                    <div key={log.id} className="flex justify-between p-2 rounded-lg bg-slate-50 border border-slate-100 text-slate-700">
                                                         <div><strong className="uppercase text-dark-blue">{log.event_type.replace(/_/g, " ")}</strong> &bull; {log.notes || log.email_or_username}</div>
-                                                        <div className="text-slate-400">{new Date(log.created_at).toLocaleString()} ({log.ip_address || "—"})</div>
+                                                        <div>{new Date(log.created_at).toLocaleString()} ({log.ip_address || "—"})</div>
                                                     </div>
                                                 ))}
                                             </div>
