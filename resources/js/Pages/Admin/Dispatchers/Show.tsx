@@ -621,9 +621,9 @@ export default function DispatcherShow({
                                 <div className="pt-4 border-t border-slate-100 space-y-1.5">
                                     <div className="text-[11px] font-extrabold uppercase text-dark-blue">Login Activity, Resets &amp; Suspension Log</div>
                                     {authLogs.map((l: any) => (
-                                        <div key={l.id} className="flex justify-between p-2 rounded-lg bg-slate-50 border border-slate-100">
+                                        <div key={l.id} className="flex justify-between p-2 rounded-lg bg-slate-50 border border-slate-100 text-slate-700">
                                             <div><strong className="uppercase text-dark-blue">{l.event_type.replace(/_/g, " ")}</strong> &bull; {l.notes}</div>
-                                            <div className="text-slate-400">{new Date(l.created_at).toLocaleString()} ({l.ip_address || "—"})</div>
+                                            <div>{new Date(l.created_at).toLocaleString()} ({l.ip_address || "—"})</div>
                                         </div>
                                     ))}
                                 </div>
